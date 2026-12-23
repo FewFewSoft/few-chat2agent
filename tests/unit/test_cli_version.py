@@ -1,0 +1,64 @@
+"""Check read-only CLI information without operational preflights."""
+
+import io
+import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from importlib import metadata
+from unittest.mock import patch
+
+from few_chat2agent import cli
+
+
+class CliVersionTests(unittest.TestCase):
+    def setUp(self):
+        self.version = self.enterContext(patch.object(metadata, "version"))
+        for module, name in (
+            (cli.runtime_context, "bind"),
+            (cli, "public_command"),
+            (cli, "load_codex_toolchain"),
+            (cli, "load_desktop_toolchain"),
+            (cli, "bootstrap_command"),
+            (cli.subprocess, "run"),
+        ):
+            preflight = self.enterContext(patch.object(module, name))
+            self.addCleanup(preflight.assert_not_called)
+        self.stdout = self.enterContext(redirect_stdout(io.StringIO()))
+        self.stderr = self.enterContext(redirect_stderr(io.StringIO()))
+
+    def test_version_uses_installed_metadata(self):
+        self.version.return_value = "2.3.4"
+        self.assertEqual(cli.main(["--version"]), 0)
+        self.version.assert_called_once_with("few-chat2agent")
+        self.assertEqual(self.stdout.getvalue(), "few-chat2agent 2.3.4\n")
+        self.assertEqual(self.stderr.getvalue(), "")
+
+    def test_missing_distribution_reports_installation(self):
+        self.version.side_effect = metadata.PackageNotFoundError("few-chat2agent")
+        self.assertEqual(cli.main(["--version"]), 2)
+        self.version.assert_called_once_with("few-chat2agent")
+        self.assertEqual(self.stdout.getvalue(), "")
+        self.assertIn("distribution metadata not found", self.stderr.getvalue())
+        self.assertIn("uv tool install --editable .", self.stderr.getvalue())
+
+    def test_version_rejects_extra_arguments(self):
+        for args in (
+            ["--version", "run"],
+            ["--version", "--help"],
+            ["--version", "--version"],
+        ):
+            with self.subTest(args=args):
+                self.assertEqual(cli.main(args), 2)
+        self.version.assert_not_called()
+        self.assertEqual(self.stdout.getvalue(), "")
+
+    def test_help_lists_version_without_release(self):
+        self.assertEqual(cli.main(["--help"]), 0)
+        self.assertIn("--version", self.stdout.getvalue())
+        self.assertNotIn("release", self.stdout.getvalue())
+        self.assertEqual(self.stderr.getvalue(), "")
+        self.version.assert_not_called()
+
+    def test_removed_release_command_is_rejected(self):
+        self.assertEqual(cli.main(["release", "--help"]), 2)
+        self.assertEqual(self.stdout.getvalue(), "")
+        self.version.assert_not_called()
