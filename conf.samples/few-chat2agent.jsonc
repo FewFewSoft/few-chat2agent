@@ -1,0 +1,60 @@
+{
+  // Copy to conf/few-chat2agent.jsonc to customize. Partial overrides require type and version.
+  // UTF-8 JSON with comments, no trailing commas, maximum 64 KiB; unknown fields are rejected.
+  "type": "few-chat2agent.config",
+  "version": 1,
+  "agents": {
+    "codex": {
+      // Both model and effort may be null for native selection; null effort alone delegates effort.
+      // Model is a nonempty identifier (up to 128 characters).
+      "model": "gpt-6.2-sol",
+      // Effort: none, minimal, low, medium, high, xhigh or null.
+      "model_reasoning_effort": "medium",
+      // Summary: auto, concise, detailed, none.
+      "model_reasoning_summary": "auto",
+      // Verbosity: low, medium, high.
+      "model_verbosity": "medium",
+      // Color: auto, always, never. Always conflicts with capture_metadata.
+      "color": "never",
+      // Native argv tokens, no shell. Choose native sandbox/approval options explicitly.
+      // Required for restricted write scopes; never added based on repository detection.
+      "extra_args": ["--skip-git-repo-check"],
+      // Managed arguments: exec, resume, session UUID and stdin '-' establish the task/session.
+      // --model, --color and -c model_reasoning_effort/summary/model_verbosity carry the typed settings.
+      // --json captures structured evidence when supported and is required for verified resume.
+      // Target/session/output/resource/capture options are reserved: --cd/-C, --add-dir,
+      // --last, --all, --image/-i, --output-last-message/-o, --output-schema, --ephemeral.
+      // Target, prompt and session aliases cannot change the task or the selected resources.
+      // --help/--version would suppress task execution; --oss/--local-provider alter the provider.
+      // Managed --model/-m and --color cannot be repeated. Config overrides (-c/--config)
+      // accept single unmanaged scalar keys; nested or managed config and profiles are refused.
+      // Ambiguous short forms, positional arguments and -- are rejected. Explicit sandbox
+      // and approval flags (-s/-a), config (-c), and feature toggles may use separate values.
+      // Unknown value-taking options need --option=value to avoid consuming task arguments.
+      // Unknown bare switches are ambiguous and rejected.
+      // The skip-git flag is placed after resume when resuming; other extra arguments retain their order.
+      // Catalog freshness in integer hours (1–8760).
+      "model_catalog": {"cache_hours": 24}
+    }
+  },
+  // Conversation policy. Git operations still require the appropriate scope and authorization.
+  "workflow": {"git": false},
+  "orchestration": {
+    // Shared host concurrency, integer 1–999999999; launchers must agree.
+    "host_max_parallel": 8,
+    // Capability probe timeout, integer seconds (1–30).
+    "probe_timeout_seconds": 3,
+    // Optional tmux live inspection for direct runs.
+    "live_inspect": true
+  },
+  "notifications": {
+    "show_full_prompt": true,
+    // Disabling capture prevents verified session resume, quota recovery, and batch functional success.
+    "capture_metadata": true,
+    "limit_reminder": true
+  },
+  // Non-negative seconds before escalating cancellation signals.
+  "cancellation": {"sigint_timeout_seconds": 10, "sigterm_timeout_seconds": 5},
+  // Optional absolute executable path for the readiness probe.
+  "desktop_commander": {"readiness_probe": null}
+}
