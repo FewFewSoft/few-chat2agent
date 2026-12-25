@@ -13,6 +13,13 @@ Supported setup: ChatGPT + Codex CLI + Linux.
 Discuss your project with ChatGPT, then let it orchestrate Codex through
 [Remote Desktop Commander](https://github.com/wonderwhy-er/DesktopCommanderMCP).
 
+## Features
+
+- Chatbot-driven coding agent orchestration.
+- Asynchronous task notifications.
+- Persistent worker setup.
+- Optional collaboration workflows.
+
 ## Architecture
 
 ![Architecture](architecture.svg)
@@ -65,14 +72,6 @@ Debian 13 (trixie) is the reference Linux distribution. Other distributions may 
 
 ChatGPT requires the [Remote Desktop Commander plugin](https://chatgpt.com/plugins/remote-desktop-commander).
 
-## Third-party services
-
-Few chat to agent is an independent project and is not affiliated with OpenAI or Desktop Commander.
-
-At the time of writing, Desktop Commander Remote offers 10,000 free tool calls per month. Continued usage beyond this limit before the monthly reset requires a paid subscription, separate from your AI chatbot subscription.
-
-These limits are indicative and subject to change by the service provider. See [Desktop Commander plans and limits](https://desktopcommander.app/help/account-billing/plans-and-tool-call-limits) for current information.
-
 ## Getting started
 
 For a smooth, non-interactive workflow, configure Codex permissions in `~/.codex/config.toml` according to your worker's isolation level and intended usage. Few chat to agent does not change this file.
@@ -86,10 +85,11 @@ approval_policy = "never"
 
 If your tasks require network access, consider enabling `network_access` under `[sandbox_workspace_write]`, subject to your worker's network restrictions. Overly restrictive permissions can prevent handoffs from completing. See [Codex approvals and security](https://learn.chatgpt.com/docs/agent-approvals-security) for more information. For additional native Codex settings, refer to the official [Codex configuration reference](https://learn.chatgpt.com/docs/config-file/config-reference).
 
-1. From the checkout root, run `uv tool install --python /usr/bin/python3 --editable .` to install the tool.
-2. Run `few-chat2agent setup`. Follow the instructions and enable the background service.
-3. Reconnect to the worker via SSH.
-4. Copy the instructions displayed in the login banner into ChatGPT.
+1. Clone this repository.
+2. Run `uv tool install --python /usr/bin/python3 --editable .` to install the tool.
+3. Run `few-chat2agent setup`. Follow the instructions and enable the background service.
+4. Reconnect to the worker via SSH.
+. Copy the instructions displayed in the login banner into ChatGPT.
 
 Use your distribution's system Python 3 with `pidfd` support: some alternative builds lack the functions required for safe task cancellation.
 
@@ -107,6 +107,14 @@ Explicitly selecting a model helps avoid unexpected changes in quota consumption
 **Ask your preferred AI chatbot for guidance on which model might be best for your workflow.**
 
 The SSH login banner notifies you when new OpenAI models become available in Codex or existing models are removed.
+
+## Third-party services
+
+Few chat to agent is an independent project and is not affiliated with OpenAI or Desktop Commander.
+
+At the time of writing, Desktop Commander Remote offers 10,000 free tool calls per month. Continued usage beyond this limit before the monthly reset requires a paid subscription, separate from your AI chatbot subscription.
+
+These limits are indicative and subject to change by the service provider. See [Desktop Commander plans and limits](https://desktopcommander.app/help/account-billing/plans-and-tool-call-limits) for current information.
 
 ## Uninstall
 
