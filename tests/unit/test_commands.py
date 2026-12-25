@@ -5,7 +5,17 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 FOUNDATION = ROOT / "convention/FOUNDATION.md"
 BATCH = ROOT / "convention/opt-ins/BATCH.md"
-COMMANDS = {"help", "status", "commit", "lint", "test", "remaining", "go", "abort"}
+COMMANDS = {
+    "help",
+    "status",
+    "commit",
+    "lint",
+    "test",
+    "remaining",
+    "go",
+    "abort",
+    "cleanup",
+}
 
 
 class CommandsDocumentationTests(unittest.TestCase):
@@ -54,6 +64,21 @@ class CommandsDocumentationTests(unittest.TestCase):
         self.assertEqual(set(re.findall(r"^## !(\w+)", foundation, re.MULTILINE)), COMMANDS)
         self.assertEqual(set(re.findall(r"^\| `!(\w+)", foundation, re.MULTILINE)), COMMANDS)
         self.assertIn("`!status complete !commit !remaining`", foundation)
+
+    def test_cleanup_requires_explicit_deletion_approval(self):
+        foundation = FOUNDATION.read_text()
+        section = foundation.split("## !cleanup\n", 1)[1].split("## !lint", 1)[0]
+        for rule in (
+            "read-only",
+            "exact paths",
+            "explicit",
+            "No deletion is authorized",
+            "quiescence",
+            "Delete only approved candidates",
+            "verify their removal",
+        ):
+            with self.subTest(rule=rule):
+                self.assertIn(rule, section)
 
     def test_commit_uses_conversational_checkpoint(self):
         section = (

@@ -33,6 +33,15 @@ See the official [native Codex rules reference](https://learn.chatgpt.com/docs/a
   authorized project is discovered and reassess when instructions or configuration
   change. Do not run checks on loading or invent/install tools. Report absence of
   an identifiable policy.
+- `!cleanup` is a native conversational convention, not a CLI operation.
+  Inspect residual work artifacts within the current canonical project and
+  its verified project-associated orchestrator data without modifying files.
+  Propose exact paths and reasons, distinguishing uncertain or protected
+  items. Explicit confirmation of the deletion plan is required; `!go`
+  can approve that specific pending proposal. Recheck path identity,
+  ownership and quiescence, remove only approved candidates, and verify
+  and report outcomes. Preserve active, resumable and recovery state,
+  unrelated work, and uncertain files. No automatic purge or runtime changes.
 - `!lint auto` and `!lint manual` select the conversation's closing mode (manual
   by default), without running checks. `!lint` directly starts an immediate pass
   on the current project without changing mode. In auto mode, the chatbot arranges

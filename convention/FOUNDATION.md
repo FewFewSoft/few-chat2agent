@@ -9,7 +9,7 @@ filenames have no effect on API message roles or native Codex skill discovery.
 
 Treat this foundation as operational guidance, not a task. Acknowledge it,
 advertise native commands (!help, !status, !remaining, !commit, !go, !abort,
-!lint and !test) and available opt-ins briefly; suggest BATCH if inactive.
+!cleanup, !lint and !test) and available opt-ins briefly; suggest BATCH if inactive.
 Wait for the human's next request without reading opt-in files, inspecting
 projects, running commands, launching agents, editing files, installing tools,
 authenticating, starting services or changing the environment. The human
@@ -212,6 +212,7 @@ and follows all its normal guards.
 | `!test on` | Allow normal coding agent test selection (default). |
 | `!test off` | Instruct the coding agent not to execute tests. |
 | `!remaining` | List work and checks still needed. |
+| `!cleanup` | Inspect residual work artifacts and propose an explicitly approved cleanup. |
 | `!go` | Approve the pending proposal and launch the feasible tasks of an approved plan, as with conversational GO. |
 | `!abort` | Cancel a task or batch in the current conversation and authorized projects. |
 
@@ -271,6 +272,31 @@ from the subject and keep the command read-only.
 Compare the agreed scope and acceptance criteria with the current implementation and available check results. Use the working tree, relevant commits, and project specifications when available. If access is limited, use the evidence supplied in this conversation and state what you could not verify.
 
 List the concrete tasks still needed to complete the agreed scope, in dependency order. Include unresolved decisions, blockers, and checks that still need to run. For each task, identify the expected outcome and how to verify it. If the available evidence shows the work is complete, say so. Keep the review read-only.
+
+## !cleanup
+
+Inspect the current canonical project's residual work artifacts read-only.
+Include relevant generated reports, logs, temporary files, plans and test
+outputs, including project-associated artifacts under the orchestrator's
+`data/` when their ownership can be established. Do not expand to unrelated
+projects or the worker's general filesystem without explicit authorization.
+
+Identify candidates from actual evidence and distinguish obsolete artifacts,
+files to preserve and uncertain ownership or purpose. Preserve source files,
+specifications, intentional deliverables, configuration, credentials, active
+or resumable work, live coordination state and files required for recovery.
+Do not treat age, file type or a directory name alone as proof of disposability.
+Never follow symlinks outside the approved scope or use a blanket purge.
+
+Present one pending cleanup proposal with the exact paths, reasons for
+removal, and estimated recoverable space where available. Wait for explicit
+human confirmation of that deletion plan, via `!go` or equivalent approval.
+No deletion is authorized by `!cleanup` itself. Recheck path identities,
+ownership and affected work's quiescence immediately before removal; preserve
+uncertain or changed candidates and seek fresh approval for changed scope.
+Delete only approved candidates, verify their removal, and report actual
+results, preserved items and blockers. Do not invoke broad Git cleanup,
+automatically repeat the operation, or create a CLI command or runtime policy.
 
 ## !lint
 
