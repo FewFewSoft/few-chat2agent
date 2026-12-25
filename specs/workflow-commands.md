@@ -140,12 +140,15 @@ must work without the application backend, business API calls, persistent
 storage or real operations. Fidelity is visual, editorial and ergonomic,
 not architectural. Keep mockup, human validation and implementation distinct.
 
-## Native manual tracking and session resumption
+## Inline notifications and session resumption
 
-Manual intervention tracking is part of the foundation for authorized direct
-work, not read-only consultation. Preserve the existing START/END, token,
-actual exit code and nonfatal warning rules. Coding agent runs already notify;
-do not duplicate notifications. Session resumption is available natively only
+The optional [INLINE_NOTIFICATIONS](../convention/opt-ins/INLINE_NOTIFICATIONS.md)
+opt-in is explicitly activated by name and inactive by default. It controls
+manual START/END tracking for authorized direct chatbot work, not read-only
+consultation or managed coding-agent runs. Never invoke manual notification
+commands when inactive. Preserve existing token, actual exit code and nonfatal
+warning rules. Coding-agent notifications, required maintenance broadcasts and
+conversation reporting remain unchanged. Session resumption is available natively only
 on an explicit request to continue an identified session. Validate the session,
 project, current permissions and scope, and do not guess IDs, auto-resume,
 silently start a replacement session or infer permissions from previous tasks.

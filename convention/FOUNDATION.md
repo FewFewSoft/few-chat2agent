@@ -120,7 +120,8 @@ availability without reading their content. Read an opt-in only after the human
 explicitly agrees to activate it. An explicit request for batch execution counts
 as BATCH activation; naming !plan by itself does not. HTML_MOCKUP, PLAYGROUND,
 AGENTS_TEMPLATE and SPEC_FIRST require explicit activation by name. SUBAGENTS
-also requires explicit activation by name. Suggest a relevant opt-in only when
+also requires explicit activation by name, as does INLINE_NOTIFICATIONS.
+Suggest a relevant opt-in only when
 materially useful. Activation is conversational, not
 persisted; retain it until the human deactivates it or changes scope. Activation
 alone grants no access, edit, execution or launch authorization. Active opt-ins
@@ -131,6 +132,7 @@ may declare contextual commands and supplement, never override, the foundation.
 - `opt-ins/SPEC_FIRST.md`: specification-first integration before handoff.
 - `opt-ins/SUBAGENTS.md`: selective use of native coding-agent subagents in handoffs.
 - `opt-ins/AGENTS_TEMPLATE.md`: personal AGENTS.md templates and maintenance.
+- `opt-ins/INLINE_NOTIFICATIONS.md`: optional START/END tracking of direct chatbot work.
 - `opt-ins/PLAYGROUND.md`: human-prepared dedicated SSH-accessible playground
   for authorized tasks requiring sudo or Docker.
 
@@ -139,21 +141,10 @@ suggest activation and wait; do not activate or execute it implicitly.
 Apply active opt-in constraints in every relevant handoff. Do not load technical
 contracts in specs/ as conversation instructions.
 
-## Native manual tracking
+## Direct chatbot notifications
 
-For authorized direct work (not read-only consultation or managed coding-agent
-runs), follow project-specific maintenance restrictions, then send START and END using
-`few-chat2agent manual start PROJECT LABEL` and
-`few-chat2agent manual end TOKEN EXIT_CODE`. Preserve the returned
-token and actual task exit status, including failures. `status` lists tasks
-without their tokens. If you lose the token, report it and do not retry START.
-
-For a completed manual task with known nonfatal findings, explicitly use
-`few-chat2agent manual end TOKEN EXIT_CODE --outcome warning`. For example,
-`few-chat2agent manual end "$token" "$result" --outcome warning` preserves the
-actual exit code and displays a yellow WARNING. The helper exit status reports
-notification reporting success. Include warnings and their findings in the final
-report; use the default END/ERROR mapping for ordinary completion or failure.
+Never invoke manual notification commands unless INLINE_NOTIFICATIONS is active.
+Coding-agent notifications remain unchanged.
 
 ## Native session resumption
 

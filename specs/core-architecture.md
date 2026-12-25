@@ -19,8 +19,9 @@ the human.
 
 The convention directory contains collaboration guidance only.
 `convention/FOUNDATION.md` is the permanent foundation of the human/chatbot
-collaboration, including native conversational commands, manual work tracking
-and explicit coding-agent session resumption. `convention/opt-ins/` contains
+collaboration, including native conversational commands
+and explicit coding-agent session resumption. Manual tracking of direct chatbot
+work is optional through INLINE_NOTIFICATIONS. `convention/opt-ins/` contains
 voluntarily activated, context-specific conventions. They can declare their own
 conversational commands without adding an application plugin mechanism.
 These documents are independent of native agent skill discovery and API message

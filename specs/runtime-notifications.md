@@ -37,6 +37,11 @@ zero, with the count immediately before the status emoji:
 [12:01:35] 🤖 0 ✅ END Codex [project] duration: 1m 35s | task: 50d6f124a3e7
 ```
 
+Manual tracking of direct chatbot work is opt-in through
+[INLINE_NOTIFICATIONS](../convention/opt-ins/INLINE_NOTIFICATIONS.md), inactive
+by default. This is a conversational policy, not a change to the CLI or runtime
+notifications for managed tasks.
+
 Manual notices use `Manual`. START writes its notice to stderr and only the token
 to stdout; END writes a plain notice to stdout. Sanitized, bounded notices also
 go to same-user PTYs with owner checks, no symlink following, color and an END bell.

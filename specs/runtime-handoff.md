@@ -121,7 +121,10 @@ for the session lifecycle and output.
 
 ## Manual tasks: send START and END
 
-For explicitly requested manual/non-Codex tasks, use the stateful helper:
+For authorized direct chatbot work, use the stateful helper only when the
+[INLINE_NOTIFICATIONS opt-in](../convention/opt-ins/INLINE_NOTIFICATIONS.md)
+is active and project-specific restrictions permit tracking. It is inactive by
+default; managed coding-agent notifications are unaffected:
 
 ```text
 few-chat2agent manual start PROJECT LABEL
@@ -136,7 +139,8 @@ success. Use the optional warning outcome only for completed manual work with kn
 to finish the task later. `status` does not display tokens. Report a lost token
 without retrying START.
 
-Run this example only for a requested task, never on receipt or during preflight:
+For chatbot work, run this example only for an authorized task with
+INLINE_NOTIFICATIONS active, never on receipt or during preflight:
 
 ```bash
 (

@@ -42,6 +42,7 @@ class CommandsDocumentationTests(unittest.TestCase):
                 "AGENTS_TEMPLATE.md",
                 "BATCH.md",
                 "HTML_MOCKUP.md",
+                "INLINE_NOTIFICATIONS.md",
                 "PLAYGROUND.md",
                 "SPEC_FIRST.md",
                 "SUBAGENTS.md",
@@ -186,6 +187,28 @@ class CommandsDocumentationTests(unittest.TestCase):
         self.assertIn("approval of implementation", skill)
         self.assertIn("explicit authorization for the specific library write", skill)
         self.assertIn("Continue independently", skill)
+
+    def test_inline_notifications_are_opt_in(self):
+        foundation = FOUNDATION.read_text()
+        reference = "opt-ins/INLINE_NOTIFICATIONS.md"
+        self.assertIn(reference, foundation)
+        self.assertIn(
+            "Never invoke manual notification commands unless INLINE_NOTIFICATIONS is active.",
+            foundation,
+        )
+        self.assertNotIn("few-chat2agent manual start", foundation)
+        self.assertIn("Coding-agent notifications remain unchanged.", foundation)
+        opt_in = (FOUNDATION.parent / reference).read_text()
+        for rule in (
+            "explicitly requests INLINE_NOTIFICATIONS by name",
+            "inactive by default",
+            "few-chat2agent manual start PROJECT LABEL",
+            "few-chat2agent manual end TOKEN EXIT_CODE",
+            "actual task exit status",
+            "never changes automatic coding-agent task notifications",
+        ):
+            with self.subTest(rule=rule):
+                self.assertIn(rule, " ".join(opt_in.split()))
 
     def test_subagents_opt_in_preserves_parent_scope(self):
         reference = "opt-ins/SUBAGENTS.md"
