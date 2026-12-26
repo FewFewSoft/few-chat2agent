@@ -70,7 +70,7 @@ continue independent authorized tasks. Do not bypass either validation phase.
 
 # Commands
 
-## !prototype
+## !mockup
 
 Create or update a separately viewable HTML/CSS prototype of the requested scope.
 For an existing application, inspect and reuse its components, layout, styling,

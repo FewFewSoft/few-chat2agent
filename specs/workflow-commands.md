@@ -12,7 +12,7 @@ The kit supplies no executable blocklist. Conversation rules determine authorize
 actions. Native Codex rules belong to the execution account configuration.
 See the official [native Codex rules reference](https://learn.chatgpt.com/docs/agent-configuration/rules).
 
-- `!help` lists commands. `!status [short|complete]`, `!commit` and `!remaining`
+- `!help` lists commands. `!status [short|full]`, `!commit` and `!todo`
   remain read-only and execute in the requested order. Internal Git safeguards
   remain applicable. Git actions requiring separate authorization still require it.
   Without Git history, use available evidence and report limitations.
@@ -51,7 +51,7 @@ See the official [native Codex rules reference](https://learn.chatgpt.com/docs/a
   trigger, persistence, automatic monitoring or execution after voluntary cancellation.
   When completion is observed during a read-only command, report the pending pass
   and perform it on an action-authorizing follow-up; preserve the read-only nature
-  of !status, !remaining, !help or !commit. Never automatically repeat a pass or
+  of !status, !todo, !help or !commit. Never automatically repeat a pass or
   loop on its completion. In manual mode, no pass outside explicit !lint invocation.
 - For each pass confirm the project, absence of concurrent tasks and applicable
   commands and rules; use the prepared environment. If checks pass, do not launch
@@ -62,7 +62,7 @@ See the official [native Codex rules reference](https://learn.chatgpt.com/docs/a
   imposed by the orchestrator. When commands are combined, honor order: a commit
   suggestion following lint requires its result; without automatic polling, ask
   to rerun deferred commands once it ends.
-- `!test on` (default) and `!test off` select the conversation's delegated
+- `!test auto` (default) and `!test manual` select the conversation's delegated
   test execution mode. Mode selection does not run tests, change project files,
   launch tasks or change lint mode. Bare `!test` directly authorizes a single
   execution of the current project's declared tests without changing either mode.
@@ -71,8 +71,8 @@ See the official [native Codex rules reference](https://learn.chatgpt.com/docs/a
   report actual passed, failed, skipped and deferred results. Do not invent
   commands, install dependencies, launch a coding agent, correct failures or
   retry automatically. Report missing policies, unavailable tools and unsafe
-  tests separately. In on mode, preserve the
-  coding agent's normal test selection. In off mode, explicitly instruct each
+  tests separately. In auto mode, preserve the
+  coding agent's normal test selection. In manual mode, explicitly instruct each
   newly prepared handoff, including each batch and HEADLESS task, not to execute
   tests; creating or updating tests remains allowed within scope. Explicit human
   test requests override the mode for the requested work only. Do not waive
@@ -118,7 +118,7 @@ and perform necessary functional tests; no systematic screenshots or costly
 automated visual audit. Final visual approval is human; report discrepancies and
 incompatibilities, defer affected HEADLESS tasks and continue independent branches.
 Spontaneous improvements are proposals. Activation alone does not authorize implementation.
-The opt-in defines the sole contextual command `!prototype`: create a new HTML/CSS
+The opt-in defines the sole contextual command `!mockup`: create a new HTML/CSS
 mockup from the agreed needs, derive it from an existing application, or update
 an existing mockup from down-to-date implementation when requested. Preserve
 the last validated reference until the human explicitly validates its replacement;

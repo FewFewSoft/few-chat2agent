@@ -11,7 +11,7 @@ COMMANDS = {
     "commit",
     "lint",
     "test",
-    "remaining",
+    "todo",
     "go",
     "abort",
     "cleanup",
@@ -69,7 +69,7 @@ class CommandsDocumentationTests(unittest.TestCase):
         foundation = FOUNDATION.read_text()
         self.assertEqual(set(re.findall(r"^## !(\w+)", foundation, re.MULTILINE)), COMMANDS)
         self.assertEqual(set(re.findall(r"^\| `!(\w+)", foundation, re.MULTILINE)), COMMANDS)
-        self.assertIn("`!status complete !commit !remaining`", foundation)
+        self.assertIn("`!status full !commit !todo`", foundation)
 
     def test_convention_commands_have_a_common_section(self):
         for path in (FOUNDATION, *(ROOT / "convention/opt-ins").glob("*.md")):
@@ -102,7 +102,7 @@ class CommandsDocumentationTests(unittest.TestCase):
 
     def test_commit_uses_conversational_checkpoint(self):
         section = (
-            FOUNDATION.read_text().split("## !commit\n", 1)[1].split("## !remaining", 1)[0]
+            FOUNDATION.read_text().split("## !commit\n", 1)[1].split("## !todo", 1)[0]
         )
         for rule in (
             "current conversation and project",
@@ -117,7 +117,7 @@ class CommandsDocumentationTests(unittest.TestCase):
 
     def test_commit_refreshes_unaccounted_delegated_executions(self):
         section = (
-            FOUNDATION.read_text().split("## !commit\n", 1)[1].split("## !remaining", 1)[0]
+            FOUNDATION.read_text().split("## !commit\n", 1)[1].split("## !todo", 1)[0]
         )
         self.assertIn("refresh the status of known", section)
         self.assertIn("Retain unresolved executions across checkpoints", section)
@@ -187,6 +187,24 @@ class CommandsDocumentationTests(unittest.TestCase):
             section.index("single focused coding agent task"),
         )
 
+    def test_status_and_test_modes_follow_current_command_names(self):
+        foundation = FOUNDATION.read_text()
+        self.assertIn("## !status [short|full]", foundation)
+        self.assertIn("## !todo", foundation)
+        section = " ".join(
+            foundation.split("## !test\n", 1)[1].split("## !abort", 1)[0].split()
+        )
+        for rule in (
+            "with `!test auto` or `!test manual`",
+            "Auto is the default",
+            "choose relevant tests within the task's scope",
+            "A bare `!test` authorizes one immediate execution",
+            "In manual mode, include an explicit instruction",
+            "Do not execute tests.",
+        ):
+            with self.subTest(rule=rule):
+                self.assertIn(rule, section)
+
     def test_headless_plan_and_approval_contract(self):
         foundation = FOUNDATION.read_text()
         batch = BATCH.read_text()
@@ -209,7 +227,11 @@ class CommandsDocumentationTests(unittest.TestCase):
         mockup = (prompt.parent / reference).read_text()
         self.assertIn("There is no\nalias", mockup)
         self.assertIn("explicit validation of the mockup", mockup)
-        self.assertIn("## !prototype", mockup)
+        self.assertEqual(
+            re.findall(r"^## !(\w+)", without_code_fences(mockup), re.MULTILINE),
+            ["mockup"],
+        )
+        self.assertIn("(!mockup)", prompt.read_text())
         self.assertIn("validated reference unchanged", mockup)
         self.assertIn("Do not change", mockup)
         self.assertNotIn("## !syncback", mockup)
