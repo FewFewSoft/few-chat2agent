@@ -16,6 +16,21 @@ CONVENTION = bundle_root() / "convention"
 SERVICE = "desktop-commander.service"
 
 
+def service_status(fallback):
+    """Keep the original service guard used by the foreground bridge."""
+    try:
+        result = subprocess.run(
+            ["systemctl", "--user", "is-active", SERVICE],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+        )
+    except OSError:
+        return fallback
+    if result.returncode and fallback:
+        return fallback
+    return os.fsdecode(result.stdout).rstrip("\n")
+
+
 def service_snapshot():
     """Read the state and last successful activation from the same systemd query."""
     try:

@@ -135,6 +135,13 @@ class UninstallTests(unittest.TestCase):
         self.assertEqual(uninstall.main(self.gate), 0)
         self.assertEqual(len(self.events), 3)
 
+    def test_managed_initial_shell_variant_can_be_uninstalled(self):
+        self.install()
+        self.unit.write_text(setup.render_unit(self.home, recommended_shell=True))
+        self.assertEqual(uninstall.main(self.gate), 0)
+        self.assertFalse(self.unit.exists())
+        self.assertEqual(self.events, ["stop", "disable", "daemon-reload"])
+
     def test_preflight_refuses_malformed_hook_and_foreign_unit(self):
         self.install()
         original = self.hook.read_bytes()

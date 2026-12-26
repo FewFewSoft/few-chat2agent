@@ -236,6 +236,53 @@ class BootstrapDefaultsTests(unittest.TestCase):
             hook.assert_not_called()
             service.assert_not_called()
 
+    def test_setup_shell_preference_only_on_service_install(self):
+        from few_chat2agent.integrations.desktop_commander import shell_config
+
+        for mode in (
+            "--install-service",
+            "--install-all",
+            "--install-hook",
+            "--preview",
+        ):
+            with (
+                self.subTest(mode=mode),
+                patch.dict(
+                    setup_bootstrap.os.environ, {"HOME": "/fixture/home"}, clear=True
+                ),
+                patch.object(
+                    handoff_config, "load", return_value=handoff_config.Settings()
+                ),
+                patch.object(
+                    setup_bootstrap,
+                    "public_command",
+                    side_effect=lambda *a: ["fixture", *a],
+                ),
+                patch.object(
+                    setup_bootstrap.subprocess,
+                    "run",
+                    return_value=SimpleNamespace(returncode=0),
+                ),
+                patch.object(setup_bootstrap.runtime_context, "commission_setup"),
+                patch.object(setup_bootstrap, "install_hook"),
+                patch.object(
+                    setup_bootstrap, "install_service", return_value=0
+                ) as service,
+                patch.object(
+                    shell_config, "configure_default_shell", return_value=True
+                ) as configure,
+                redirect_stdout(io.StringIO()),
+            ):
+                self.assertEqual(setup_bootstrap.main(mode), 0)
+                if mode in ("--install-service", "--install-all"):
+                    configure.assert_called_once()
+                    self.assertIn(
+                        b'Environment="SHELL=/bin/sh"', service.call_args.args[1]
+                    )
+                else:
+                    configure.assert_not_called()
+                    service.assert_not_called()
+
     def test_setup_first_commission_requires_interactive_consent(self):
         with patch.object(setup_bootstrap.sys.stdin, "isatty", return_value=False):
             self.assertFalse(setup_bootstrap.confirm_runtime_ownership())

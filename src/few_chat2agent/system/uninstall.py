@@ -195,7 +195,11 @@ def unit_preflight(path, home):
             check_enablement(path, "disabled")
         return None, None, state
     if (
-        original != os.fsencode(setup.render_unit(home))
+        original
+        not in {
+            os.fsencode(setup.render_unit(home)),
+            os.fsencode(setup.render_unit(home, recommended_shell=True)),
+        }
         or state["FragmentPath"] != str(path)
         or state["LoadState"] != "loaded"
         or state["DropInPaths"]

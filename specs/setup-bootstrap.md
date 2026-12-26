@@ -78,6 +78,19 @@
    unusual launchers, and detached ancestry can evade detection. This is a convenience
    heuristic, not a security boundary.
 
+   Service setup recommends the native Desktop Commander default shell
+   `/bin/sh` to preserve the toolchain PATH inherited from the bridge. Ask for
+   explicit interactive confirmation `[Y/n]` (Enter accepts); decline, EOF,
+   interruption and noninteractive setup do not change the setting. Do not
+   prompt if already configured. On an existing valid native configuration,
+   update only `defaultShell`, preserving other settings and permissions,
+   using the native configuration lock and atomic replacement. If unavailable,
+   corrupt, unsafe or concurrently locked, report and leave it alone. For a
+   fresh native configuration, never create a partial JSON file: after consent
+   give the managed service an initial `SHELL=/bin/sh` so Desktop Commander
+   creates its full default configuration itself. The managed unit may retain
+   this initial shell preference; uninstall recognizes either managed variant.
+   Preview and hook-only setup do not change the native shell preference.
    Service setup compares the full unit content,
    backs up changed units to `.service.backup`, and runs user `daemon-reload`
    after a change or when a pending reload marker exists from an earlier

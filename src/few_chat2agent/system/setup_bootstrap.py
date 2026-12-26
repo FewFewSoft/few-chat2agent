@@ -36,7 +36,7 @@ def unit_quote(value):
     return "".join(escapes.get(char, char) for char in value)
 
 
-def render_unit(home):
+def render_unit(home, *, recommended_shell=False):
     runner = unit_quote(public_command()[0]).replace("$", "$$")
     return (
         "# few-chat2agent managed unit v2\n"
@@ -45,7 +45,8 @@ def render_unit(home):
         "StartLimitIntervalSec=5min\nStartLimitBurst=5\n\n"
         "[Service]\nType=exec\nStandardInput=null\nTimeoutStartSec=420\n"
         f'Environment="HOME={unit_quote(str(home))}"\n'
-        f'ExecStartPre="{runner}" bridge --update\n'
+        + ('Environment="SHELL=/bin/sh"\n' if recommended_shell else "")
+        + f'ExecStartPre="{runner}" bridge --update\n'
         f'ExecStart="{runner}" bridge --service\n'
         f'ExecStartPost="{runner}" bridge --readiness\n'
         f'ExecStopPost="{runner}" bridge --service-result\n'
@@ -247,6 +248,9 @@ def main(mode):
     if mode == "--preview":
         print(render_unit(home), end="")
         print(f"\nTarget: {unit}\nRun setup or an individual install flag to apply.")
+        print(
+            "Desktop Commander shell preference is confirmed during interactive service setup."
+        )
     elif result == 0:
         try:
             runtime_context.commission_setup(confirm_runtime_ownership)
@@ -264,7 +268,15 @@ def main(mode):
                 raise
         if mode in ("--install-service", "--install-all"):
             try:
-                result = install_service(unit, os.fsencode(render_unit(home)))
+                from few_chat2agent.integrations.desktop_commander.shell_config import (
+                    configure_default_shell,
+                )
+
+                recommended_shell = configure_default_shell(home, unit)
+                result = install_service(
+                    unit,
+                    os.fsencode(render_unit(home, recommended_shell=recommended_shell)),
+                )
             except (OSError, SetupError):
                 if mode == "--install-all":
                     print(

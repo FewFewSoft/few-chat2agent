@@ -82,6 +82,22 @@ class RemoteControlCatalogTests(unittest.TestCase):
             output.getvalue(), "Model catalog: Unavailable (watcher time limit)\n"
         )
 
+    def test_foreground_bridge_guard_keeps_systemctl_state(self):
+        for state, code in (("active", 0), ("activating", 3), ("inactive", 3)):
+            with (
+                self.subTest(state=state),
+                patch.object(
+                    subprocess,
+                    "run",
+                    return_value=subprocess.CompletedProcess(
+                        [], code, (state + "\n").encode()
+                    ),
+                ),
+            ):
+                self.assertEqual(remote_control.service_status(""), state)
+        with patch.object(subprocess, "run", side_effect=OSError):
+            self.assertEqual(remote_control.service_status("unknown"), "unknown")
+
     def test_terminal_forwards_color_even_with_captured_child_output(self):
         output = io.StringIO()
         with (
