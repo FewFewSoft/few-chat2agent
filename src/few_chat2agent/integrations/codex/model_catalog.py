@@ -328,6 +328,90 @@ def display(state, settings, now, stream):
             )
 
 
+EFFORT_ORDER = ("low", "medium", "high", "xhigh", "max", "ultra")
+
+
+def display_banner(state, settings, now, stream, *, color=False):
+    """Compact terminal view; the status/refresh reports retain full provenance."""
+    options = dict(settings.codex.options())
+    model = options.get("model")
+    effort = options.get("model_reasoning_effort")
+    current = state["current"]
+    models = current["models"] if current else {}
+    selected = models.get(model) if model else None
+
+    def styled(value, *codes):
+        return f"\033[{';'.join(codes)}m{value}\033[0m" if color and codes else value
+
+    if current is None:
+        print("⚠️ Model catalog: Unavailable", file=stream)
+    else:
+        age = (now - timestamp(current["fetched_at"])).total_seconds()
+        stale = not 0 <= age <= settings.model_catalog.cache_hours * 3600
+        freshness = " (stale)" if stale else ""
+        print(
+            f"📚 Model catalog · Codex {current['client_version']}{freshness}",
+            file=stream,
+        )
+        diff = difference(state["previous"], current) or {}
+        added = set(diff.get("added", []))
+        removed = set(diff.get("removed", []))
+        names = sorted(models.keys() | removed)
+        width = max(map(len, names), default=0)
+        levels = {level for info in models.values() for level in info["efforts"]}
+        ordered = [level for level in EFFORT_ORDER if level in levels]
+        ordered.extend(sorted(levels.difference(EFFORT_ORDER)))
+        for name in names:
+            if name in removed:
+                print(f"  {styled('- ' + name, '31')}", file=stream)
+                continue
+            info = models[name]
+            mark = styled("+", "32") if name in added else " "
+            label = (
+                styled(" " + name + " ", "30", "46")
+                if name == model
+                else " " + name + " "
+            )
+            label += " " * (width - len(name))
+            cells = []
+            for level in ordered:
+                if level not in info["efforts"]:
+                    cells.append(" " * (len(level) + 2))
+                    continue
+                codes = []
+                if level == info["default_effort"]:
+                    codes.append("1")
+                if name == model and level == effort:
+                    codes.extend(("30", "46"))
+                cells.append(styled(" " + level + " ", *codes))
+            suffix = (
+                "" if color else f"  (default: {info['default_effort'] or 'Unknown'})"
+            )
+            print(f"  {mark}{label} {''.join(cells).rstrip()}{suffix}", file=stream)
+        if diff.get("changed"):
+            print(
+                "⚠️ Catalog capabilities changed: " + ", ".join(sorted(diff["changed"])),
+                file=stream,
+            )
+        if model and selected is None:
+            print(
+                f"⚠️ Configured model {model} is absent from the last visible catalog.",
+                file=stream,
+            )
+        if selected is not None and effort and effort not in selected["efforts"]:
+            print(
+                f"⚠️ Configured reasoning effort {effort} is absent for {model}.",
+                file=stream,
+            )
+
+    if not color or selected is None:
+        print(f"🤖 Model: {model or 'Unknown'}", file=stream)
+    if not color or selected is None or effort not in selected["efforts"]:
+        print(f"🧠 Reasoning effort: {effort or 'Unknown'}", file=stream)
+    if model is None or effort is None:
+        print("⚠️ OpenAI defaults may change and affect quotas.", file=stream)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="few-chat2agent models", description=__doc__)
     parser.add_argument(
@@ -335,7 +419,17 @@ def main(argv=None):
         choices=("status", "refresh", "banner"),
         help="refresh imports the native local cache; it does not contact OpenAI",
     )
+    parser.add_argument("--compact", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--color", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
+    compact = args.compact or args.action == "banner"
+
+    def render(state, settings, now):
+        if compact:
+            display_banner(state, settings, now, sys.stdout, color=args.color)
+        else:
+            display(state, settings, now, sys.stdout)
+
     try:
         settings = handoff_config.load()
         private = runtime_context.bind()
@@ -344,7 +438,7 @@ def main(argv=None):
         try:
             state = load_state(directory / "model-catalog.json")
         except (OSError, ValueError, RecursionError, KeyError, TypeError) as error:
-            display(dict(current=None), settings, now, sys.stdout)
+            render(dict(current=None), settings, now)
             print(f"Model catalog snapshot unavailable: {error}", file=sys.stderr)
             return 1
         code = 0
@@ -375,7 +469,7 @@ def main(argv=None):
             except (OSError, ValueError, RecursionError) as error:
                 print(f"Model catalog refresh unavailable: {error}", file=sys.stderr)
                 code = 1
-        display(state, settings, now, sys.stdout)
+        render(state, settings, now)
         return code
     except (OSError, ValueError, RecursionError, KeyError, TypeError) as error:
         print(f"Model catalog unavailable: {error}", file=sys.stderr)

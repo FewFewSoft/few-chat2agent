@@ -2,8 +2,13 @@
 
 The kit's explicit defaults are `gpt-6.2-sol` and `medium` effort.
 Configuration and null combinations follow the [configuration contract](core-architecture.md#application-configuration).
-Display effective values at initialization and in the banner, with provenance
-(application default, explicit file, unknown native choice).
+Display configured values at initialization and in the banner. Detailed
+status and refresh reports retain provenance (application default, explicit
+file, unknown native choice). The terminal banner highlights configured model
+and effort with a cyan background, upstream per-model default effort in bold,
+and additions/removals with green + / red - prefixes. The plain fallback
+uses explicit configured values and per-model default labels. Unknown choices
+are not inferred.
 An explicitly null field delegates to the native client and produces a warning
 about possible changes to OpenAI defaults and their impact on quotas.
 Honor every explicit choice without substitution. Batches freeze settings and
@@ -45,8 +50,9 @@ snapshots and at most 30 dated history entries. Bound reads/writes to 4 MiB;
 private directory, nonblocking lock. Freshness is configurable through
 `agents.codex.model_catalog.cache_hours` (24 hours by default).
 Reject incomplete, contradictory, stale or future files during import;
-a failure never replaces the last valid snapshot. Display provenance, client
-version and freshness, Unknown or Unavailable as needed. The upstream default
-model remains Unknown until reliable native evidence is available. Synthetic
+a failure never replaces the last valid snapshot. Display client version and freshness, Unknown or Unavailable as needed.
+Detailed reports retain provenance and the unknown upstream default model
+until reliable native evidence is available; the compact banner omits that
+unknown upstream field. Synthetic
 tests cover transitions, schemas, errors, explicit and implicit configurations,
 without real authenticated access.

@@ -39,8 +39,9 @@ def record_failure(component, message):
         atomic_write(state / f"{component}-failure", entry.encode(), directory)
 
 
-def show_failures(stream):
+def show_failures(stream, *, active_since=None):
     state = state_directory()
+    found = False
     for component in ("maintenance", "service"):
         try:
             entry = read_text(
@@ -48,7 +49,27 @@ def show_failures(stream):
             ).strip()
         except FileNotFoundError:
             continue
-        print(f"Desktop Commander last {component} failure: {entry}", file=stream)
+        stamp, _, message = entry.partition(" ")
+        try:
+            failure = datetime.fromisoformat(stamp)
+            if failure.tzinfo is None:
+                raise ValueError("Missing timezone")
+        except ValueError:
+            failure = None
+        if (
+            component == "service"
+            and active_since is not None
+            and failure is not None
+            and active_since > failure
+        ):
+            continue
+        if failure is not None:
+            stamp = failure.astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S UTC")
+            message = message.removesuffix(". See the user service journal.")
+            entry = f"{stamp} ({message})"
+        print(f"   ⚠️ Last {component} failure: {entry}", file=stream)
+        found = True
+    return found
 
 
 def installed_command(prefix):

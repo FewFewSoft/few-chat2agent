@@ -323,8 +323,8 @@ def main():
                     remote_control.show_catalog(output)
                 self.assertEqual(output.getvalue(), "Cached catalog\n")
                 self.assertEqual(
-                    [call.args[0][-1] for call in run.call_args_list],
-                    ["banner", "status"],
+                    [call.args[0][3:] for call in run.call_args_list],
+                    [["banner"], ["status", "--compact"]],
                 )
                 self.assertEqual(
                     [call.kwargs["timeout"] for call in run.call_args_list], [1, 1]

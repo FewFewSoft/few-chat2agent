@@ -863,7 +863,7 @@ if module == 'few_chat2agent.system.agent_ancestry' or 'remote-control' in argv:
         receipt.write_text("0.0.1\n")
         output = self.finish(self.automatic())
         self.assertIn(b"COPY THIS PROMPT INTO CHATGPT", output)
-        self.assertIn(b"Remote Desktop Commander:", output)
+        self.assertIn(b"Remote Desktop Commander", output)
         self.assertNotIn(b"Setup outdated", output)
         self.assertIn(b"COPY THIS PROMPT INTO CHATGPT", self.finish(self.automatic()))
         self.assertEqual(receipt.read_text(), "0.0.1\n")

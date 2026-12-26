@@ -26,7 +26,14 @@ writing files. `few-chat2agent` with no arguments is equivalent to
 installs or downloads dependencies. The all profile distinguishes prerequisites
 for one-shot from persistent-only and hook-only checks; its exit status remains
 0 only if all selected checks pass, 1 for missing prerequisites, 2 for invalid usage. Terminal reminder
-banners use color; the copy/paste instruction remains plain.
+banners use color on compatible terminals; the copy/paste instruction remains
+plain. Show the compact local model catalog first, then the Desktop Commander
+check/cross and task summary, followed by the unchanged bootstrap prompt.
+A recorded service failure is omitted only when the service is active and its
+verified successful activation timestamp is strictly newer than the failure.
+Keep maintenance failures visible and provide user-service status and journal
+commands whenever a current problem or unresolved failure is reported.
+Do not delete failure records to change the display.
 Explicit setup compares the desired and installed content for the selected
 component. `--show` displays the reminder without consuming the automatic notice.
 Service updates reload the user manager but leave a running connection untouched;
