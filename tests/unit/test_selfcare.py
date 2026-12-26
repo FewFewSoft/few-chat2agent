@@ -57,6 +57,7 @@ class SelfcareTests(unittest.TestCase):
             "=== COPY THIS PROMPT INTO YOUR ACTIVE CONVERSATIONS ===", message
         )
         self.assertIn(f"{self.root}/convention/FOUNDATION.md", message.splitlines()[-1])
+        self.assertIn("via the worker access tool", message.splitlines()[-1])
         self.assertIn("refresh the currently active opt-ins", message.splitlines()[-1])
 
     def test_busy_or_uncertain(self):

@@ -88,7 +88,7 @@ class CommandsDocumentationTests(unittest.TestCase):
     def test_git_inspection_and_delegation_are_distinct(self):
         rules = " ".join(FOUNDATION.read_text().split())
         for rule in (
-            "ChatGPT may inspect Git read-only",
+            "The chatbot may inspect Git read-only",
             "regardless of `workflow.git`",
             "When false, explicitly prohibit Git in each handoff",
             "Stricter session and project restrictions prevail",
@@ -288,6 +288,19 @@ class CommandsDocumentationTests(unittest.TestCase):
             with self.subTest(rule=rule):
                 self.assertIn(rule, " ".join(opt_in.split()))
 
+    def test_implementation_names_stay_in_glossary(self):
+        before, rest = FOUNDATION.read_text().split("## Terminology", 1)
+        glossary, after = rest.split("## Session lifecycle", 1)
+        names = ("ChatGPT", "Remote Desktop Commander", "Codex CLI", "Linux")
+        for name in names:
+            self.assertIn(name, glossary)
+        documents = [before + after]
+        documents.extend(
+            path.read_text() for path in (FOUNDATION.parent / "opt-ins").glob("*.md")
+        )
+        for document in documents:
+            self.assertNotRegex(document, r"(?i)\b(chatgpt|desktop commander|codex|linux)\b")
+
     def test_selfcare_requires_activated_mode_and_approved_scope(self):
         foundation = " ".join(FOUNDATION.read_text().split())
         reference = "opt-ins/SELFCARE.md"
@@ -295,7 +308,7 @@ class CommandsDocumentationTests(unittest.TestCase):
         self.assertIn("explicitly activated SELFCARE opt-in", foundation)
         self.assertIn("if inactive, suggest SELFCARE and wait", foundation)
         for rule in (
-            "Immediately before any ChatGPT-initiated coding-agent launch or resume",
+            "Immediately before any chatbot-initiated coding-agent launch or resume",
             "`data/SELFCARE`",
             "python3 -I -B convention/opt-ins/selfcare.py status",
             "WARNING (0): report the anomaly and proceed without additional confirmation",

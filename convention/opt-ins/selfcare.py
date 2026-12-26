@@ -1,4 +1,4 @@
-"""Standalone Linux maintenance helper. See convention/opt-ins/SELFCARE.md."""
+"""Standalone worker maintenance helper. See convention/opt-ins/SELFCARE.md."""
 
 import argparse
 import fcntl
@@ -255,7 +255,7 @@ def transition(root, action, owner, no_edits=False):
         broadcast(
             f"\033[1;32m[{clock}] ✅ SELFCARE END | duration: {duration}\033[0m\n\n"
             "\033[1;36m=== COPY THIS PROMPT INTO YOUR ACTIVE CONVERSATIONS ===\033[0m\n\n"
-            f'Read "{root}/convention/FOUNDATION.md" via Remote Desktop Commander, '
+            f'Read "{root}/convention/FOUNDATION.md" via the worker access tool, '
             "refresh the currently active opt-ins, acknowledge, and wait for my next request."
         )
     finally:

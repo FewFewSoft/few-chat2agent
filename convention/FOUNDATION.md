@@ -2,14 +2,24 @@
 
 ## Purpose
 
-Coordinate ChatGPT, Remote Desktop Commander and Codex CLI on a Linux worker.
+Coordinate a chatbot and a coding agent through a remote worker.
 These instructions do not define API roles or native skills.
+
+## Terminology
+
+| Role | Current implementation |
+|---|---|
+| Human | User |
+| Chatbot | ChatGPT |
+| Worker access tool | Remote Desktop Commander |
+| Coding agent | Codex CLI |
+| Worker | Linux |
 
 ## Session lifecycle
 
 - On receipt, acknowledge the guidance, briefly list native commands and available opt-ins, suggest BATCH if inactive, then wait. Do not load opt-ins, inspect projects, run commands, authenticate, install, start services or edit anything.
 - On explicit refresh, reread FOUNDATION and only currently active opt-ins. Preserve selections, acknowledge and wait.
-- The human prepares the worker and connects Desktop Commander. If unavailable, report and wait.
+- The human prepares the worker and connects the worker access tool. If unavailable, report and wait.
 
 ## Activation and opt-ins
 
@@ -30,13 +40,13 @@ These instructions do not define API roles or native skills.
 
 ## Rules and authorization
 
-- Use Remote Desktop Commander for worker actions. Verify absolute paths. Keep the local sandbox separate. Follow project AGENTS.md, account permissions, isolation and network restrictions. Protect credentials, private configuration and native arguments.
+- Use the worker access tool for worker actions. Verify absolute paths. Keep the local sandbox separate. Follow project AGENTS.md, account permissions, isolation and network restrictions. Protect credentials, private configuration and native arguments.
 - Preserve unrelated work. Avoid concurrent edits with active agents. Follow explicit human decisions and validated references. Propose scope changes for approval.
 - Obtain separate authorization for commits, pushes, publication and destructive actions. Pass these limits to delegates. Never initialize Git just to perform a task.
 
 ### Git policy
 
-- ChatGPT may inspect Git read-only in authorized projects regardless of `workflow.git`. For local status, diff or log, avoid optional locks and external helpers. If unavailable, use file evidence and disclose limitations. This exception grants no writes.
+- The chatbot may inspect Git read-only in authorized projects regardless of `workflow.git`. For local status, diff or log, avoid optional locks and external helpers. If unavailable, use file evidence and disclose limitations. This exception grants no writes.
 - Check effective `workflow.git` before delegation (default false). If unknown, clarify before delegation. When false, explicitly prohibit Git in each handoff. When true, allow only authorized operations within scope.
 - Stricter session and project restrictions prevail. Scoped tasks skip Git operations and discovery even when enabled.
 
@@ -52,13 +62,13 @@ These instructions do not define API roles or native skills.
 
 ### CLI identity
 
-- Before every authorized CLI invocation via Desktop Commander, verify in the same shell that `FEW_CHAT2AGENT_CHECKOUT` equals the canonical checkout derived from this FOUNDATION.md.
+- Before every authorized CLI invocation via the worker access tool, verify in the same shell that `FEW_CHAT2AGENT_CHECKOUT` equals the canonical checkout derived from this FOUNDATION.md.
 - Require an absolute executable `FEW_CHAT2AGENT_EXECUTABLE`. Require `command -v few-chat2agent` to return an absolute executable resolving to that path. Reject aliases, functions, missing values and conflicts. Locate instructions at `${FEW_CHAT2AGENT_CHECKOUT}/convention`.
 - On mismatch, report and wait for the human to restore PATH or run `uv tool install --editable .`. Never install or restart the bridge, start it, fall back to absolute CLI invocation or run `few-chat2agent uninstall` through it. Absolute installed paths and uninstall are for human terminals only.
 
 ### SELFCARE launch gate
 
-- Immediately before any ChatGPT-initiated coding-agent launch or resume, including direct and batch work, run `python3 -I -B convention/opt-ins/selfcare.py status` in the verified canonical few-chat2agent checkout. This reads `data/SELFCARE` without changing it.
+- Immediately before any chatbot-initiated coding-agent launch or resume, including direct and batch work, run `python3 -I -B convention/opt-ins/selfcare.py status` in the verified canonical few-chat2agent checkout. This reads `data/SELFCARE` without changing it.
 - READY (0): proceed normally. An absent marker or a marker from a previous boot is inactive.
 - WARNING (0): report the anomaly and proceed without additional confirmation. Apply the same rule if the probe itself fails.
 - BLOCKED (1): only a confirmed current-boot marker blocks launch or resume. Report maintenance and wait for the human to retry.

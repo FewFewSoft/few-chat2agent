@@ -10,7 +10,7 @@ requests unless they belong to an approved HEADLESS plan.
 
 Activate BATCH explicitly or through an explicit request for batch execution.
 Follow [FOUNDATION.md](../FOUNDATION.md) for all shared authorization and safety
-rules. The batch uses existing Codex authentication.
+rules. The batch uses the coding agent’s existing authentication.
 
 ## HEADLESS workflow
 

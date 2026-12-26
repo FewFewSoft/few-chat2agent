@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Track direct ChatGPT work. This never changes automatic coding-agent task notifications, maintenance broadcasts or reporting.
+Track direct chatbot work. This never changes automatic coding-agent task notifications, maintenance broadcasts or reporting.
 
 ## Activation
 

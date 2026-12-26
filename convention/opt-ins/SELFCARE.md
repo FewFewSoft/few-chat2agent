@@ -10,7 +10,7 @@ Maintain few-chat2agent directly or through isolated delegation.
 
 ## Rules
 
-- Follow AGENTS.md. Choose by complexity, risk and expected benefit. Prefer direct ChatGPT work via Remote Desktop Commander for small changes and conventions.
+- Follow AGENTS.md. Choose by complexity, risk and expected benefit. Prefer direct chatbot work via the worker access tool for small changes and conventions.
 - Do not launch a coding agent against the active checkout or track direct work with the orchestrator, even under INLINE_NOTIFICATIONS. Delegated work is allowed only on a separate development copy.
 - Never commit, push, publish, stop or restart services or perform destructive actions without separate explicit authorization. Follow FOUNDATION Git policy.
 
@@ -120,7 +120,7 @@ Cardinalities are descriptive: `1` required, `0..1` optional and unique,
 section. Do not include cardinalities or placeholders in actual conventions.
 
 - FOUNDATION is the common reference and organizes shared rules in execution
-  order. Identify who acts (human, ChatGPT or coding agent) where relevant.
+  order. Identify who acts (human, chatbot or coding agent) where relevant.
 - Separate a sequential procedure from its reference material when useful.
   Group commands in a `# Commands` section; use one `## !command` heading per
   native or contextual command. For complex commands use meaningful
