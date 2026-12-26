@@ -163,17 +163,23 @@ project, current permissions and scope, and do not guess IDs, auto-resume,
 silently start a replacement session or infer permissions from previous tasks.
 Retain existing asynchronous and explicit authorization rules.
 
-## Personal AGENTS.md templates
+## User profile
 
-The optional `AGENTS_TEMPLATE` opt-in is explicitly activated. In the worker HOME,
-`~/templates/` is an optional personal library of thematic directories containing
-AGENTS.md files; the product neither supplies nor initializes it. For creation,
-identify and propose the appropriate template. For an existing project, compare its
-instructions to the relevant template, distinguish instruction and source compliance,
-retain legitimate specificities and propose a correction plan. Propose maintaining
-the library when recurring practices emerge. Never write to the library or project
-without specific authorization; if absent or ambiguous, continue feasible work and
-report decisions needed. User decisions take precedence.
+Explicit activation of [USER_PROFILE](../convention/opt-ins/USER_PROFILE.md)
+by name asks the chatbot to read `~/user-profile/PROFILE.md` on the confirmed
+worker. This is the only fixed entry point. An empty profile is valid.
+The user chooses all preferences, supporting documents and organization.
+
+If the profile is absent, offer to create it collaboratively. The user can
+decline, start empty or add preferences gradually. Never initialize files
+automatically. Report access errors without treating them as absence.
+Continue unaffected work. Consult only relevant, authorized references.
+
+Apply relevant preferences within existing permissions and project rules.
+Clarify conflicts with the user. Recurring practices may prompt suggestions.
+Obtain explicit approval for each proposed set of profile changes, including
+supporting documents. Project instructions and implementation require
+separate approval.
 
 ## Native coding-agent subagents
 

@@ -54,7 +54,7 @@ class CommandsDocumentationTests(unittest.TestCase):
         self.assertEqual(
             {p.name for p in (ROOT / "convention/opt-ins").glob("*.md")},
             {
-                "AGENTS_TEMPLATE.md",
+                "USER_PROFILE.md",
                 "BATCH.md",
                 "HTML_MOCKUP.md",
                 "INLINE_NOTIFICATIONS.md",
@@ -249,22 +249,31 @@ class CommandsDocumentationTests(unittest.TestCase):
         self.assertIn("final human visual validation", mockup)
         self.assertIn("In HEADLESS mode, defer incompatibilities", mockup)
 
-    def test_agents_template_opt_in_requires_explicit_activation_and_edits(self):
+    def test_user_profile_opt_in_requires_explicit_activation_and_edits(self):
         prompt = FOUNDATION.read_text()
-        reference = "opt-ins/AGENTS_TEMPLATE.md"
+        reference = "opt-ins/USER_PROFILE.md"
         self.assertIn(reference, prompt)
         self.assertIn(
-            "AGENTS_TEMPLATE and SPEC_FIRST require explicit activation by name", prompt
+            "USER_PROFILE and SPEC_FIRST require explicit activation by name", prompt
         )
         skill = (ROOT / "convention" / reference).read_text()
         self.assertIn("explicitly requests", skill)
-        self.assertIn("~/templates/", skill)
-        self.assertIn(
-            "neither supplies nor initializes this library", " ".join(skill.split())
-        )
-        self.assertIn("approval of implementation", skill)
-        self.assertIn("explicit authorization for the specific library write", skill)
-        self.assertIn("Continue independently", skill)
+        self.assertIn("collaboration and development preferences", skill)
+        self.assertIn("grants no permissions", skill)
+        self.assertIn("On activation, confirm the worker and read", skill)
+        self.assertIn("If absent, offer to create it together", skill)
+        self.assertIn("Never create files automatically", skill)
+        self.assertIn("Obtain explicit approval before creating or changing", skill)
+        self.assertIn("Obtain separate approval for project instruction changes", skill)
+
+    def test_user_profile_has_one_fixed_entry_point(self):
+        skill = (ROOT / "convention/opt-ins/USER_PROFILE.md").read_text()
+        spec = (ROOT / "specs/workflow-commands.md").read_text()
+        section = spec.split("## User profile\n", 1)[1].split("\n## ", 1)[0]
+        for document in (skill, section):
+            self.assertEqual(set(re.findall(r"~/user-profile/[^`\s]+", document)), {"~/user-profile/PROFILE.md"})
+            self.assertIn("An empty profile is valid", document)
+            self.assertNotIn("templates/", document)
 
     def test_inline_notifications_are_opt_in(self):
         foundation = FOUNDATION.read_text()

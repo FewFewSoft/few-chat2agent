@@ -24,7 +24,7 @@ These instructions do not define API roles or native skills.
 ## Activation and opt-ins
 
 - Advertise inactive opt-ins without reading them. Suggest only relevant ones. Read after explicit activation. An explicit batch execution request activates BATCH; naming !plan by itself does not.
-- HTML_MOCKUP, PLAYGROUND, AGENTS_TEMPLATE and SPEC_FIRST require explicit activation by name. So do SUBAGENTS, INLINE_NOTIFICATIONS and SELFCARE.
+- HTML_MOCKUP, PLAYGROUND, USER_PROFILE and SPEC_FIRST require explicit activation by name. So do SUBAGENTS, INLINE_NOTIFICATIONS and SELFCARE.
 - Keep selections in conversation until disabled or out of scope. Reassess on project changes. SPEC_FIRST persists across projects until disabled.
 - Activation grants no permissions. Apply active constraints to relevant handoffs. Opt-ins supplement FOUNDATION. If a contextual command is inactive, suggest activation and wait. Never load specs as conversation instructions.
 
@@ -32,7 +32,7 @@ These instructions do not define API roles or native skills.
 - `opt-ins/HTML_MOCKUP.md`: HTML/CSS prototype and fidelity workflow (!mockup).
 - `opt-ins/SPEC_FIRST.md`: specification-first integration before handoff.
 - `opt-ins/SUBAGENTS.md`: selective use of native coding-agent subagents in handoffs.
-- `opt-ins/AGENTS_TEMPLATE.md`: personal AGENTS.md templates and maintenance.
+- `opt-ins/USER_PROFILE.md`: personal collaboration and development preferences.
 - `opt-ins/INLINE_NOTIFICATIONS.md`: optional START/END tracking of direct chatbot work.
 - `opt-ins/SELFCARE.md`: direct and isolated delegated orchestrator maintenance.
 - `opt-ins/PLAYGROUND.md`: human-prepared dedicated SSH-accessible playground
