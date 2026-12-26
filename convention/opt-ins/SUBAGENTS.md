@@ -2,42 +2,16 @@
 
 ## Purpose
 
-Consider the coding agent's native subagents when planning and writing handoffs.
+Consider native coding-agent subagents for work that benefits from parallelism.
 
 ## Activation
 
-Activate only when the human explicitly requests SUBAGENTS by name. It does not activate a separate
-orchestrator, grant additional permissions, or require delegation for every task.
+- Activate only when the human explicitly requests SUBAGENTS by name.
 
-## Delegation strategy
+## Rules
 
-- Explicitly request native subagent delegation in the handoff only when the
-  expected benefit justifies the additional coordination and token consumption.
-- Prefer independent investigations, code reviews and test-result analyses.
-- Allow parallel implementation only when write scopes are independent and
-  non-overlapping, with clear assignments and acceptance criteria.
-- Prefer direct execution for simple, sequential or tightly coupled work.
-  Avoid unnecessary agents, overlapping work and recursive delegation.
-- Use only capabilities already available in the coding agent. If native
-  subagents are unavailable, report the limitation and proceed within the
-  authorized task when feasible. Do not install tools, change configuration
-  or switch models or providers to obtain delegation.
-
-## Responsibility and boundaries
-
-The primary coding agent remains responsible for task scope, coordination,
-consolidation, resolving conflicting findings, integration and final validation.
-Each subagent inherits the parent task's authorized projects, read/write scopes,
-repository restrictions, isolation, active opt-ins and test policy. Do not grant
-broader permissions or bypass required approvals.
-
-Internal delegation must not circumvent batch DAG dependencies, bailouts,
-human validation gates, quota or cancellation constraints, or functional
-acceptance criteria. It does not release a dependency or admit another batch
-task. Do not treat an individual subagent's result as proof of overall success.
-Wait for relevant subagent work to conclude before declaring the parent task
-complete; report unresolved work, conflicts and limitations.
-
-Report which tasks were delegated and the actual consolidated results. The
-subagents remain internal to the selected coding agent; few-chat2agent does
-not manage them separately or provide a new command, registry or runtime.
+- Request delegation in the handoff only when benefits justify coordination and tokens. Prefer independent investigations, reviews and test analysis.
+- Parallel edits require independent, non-overlapping scopes, clear assignments and acceptance criteria. Avoid recursive delegation and keep simple or tightly coupled work direct.
+- Use available capabilities only. If unavailable, report and continue where feasible without installing tools, changing configuration or switching models or providers.
+- Inherit the parent task's authorized projects, access, isolation, opt-ins and test policy. Subagents must not circumvent batch DAG dependencies, bailouts, human validation gates, quota, cancellation or acceptance criteria. Their results cannot admit tasks or release dependencies.
+- The primary coding agent remains responsible for coordination, scope, conflict resolution, integration and final validation. Wait for relevant work and report delegated tasks, consolidated results, conflicts and limitations. No separate orchestrator tracking.

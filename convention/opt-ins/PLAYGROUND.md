@@ -2,35 +2,19 @@
 
 ## Purpose
 
-Use a dedicated, isolated environment for experimentation and testing.
+Use an isolated host for experiments and testing.
 
 ## Activation
 
-Activate PLAYGROUND only when explicitly requested by name by the human.
-
-Confirm the following information unless already provided:
-
-- SSH destination accessible from the worker.
-- Whether sudo is authorized on the playground.
-
-Activation does not authorize unrelated tasks.
+- Require explicit PLAYGROUND activation. Confirm missing SSH destination and sudo authorization.
 
 ## Rules
 
-- Keep sensitive data and production credentials off the playground.
-- Use existing SSH access and keep host verification enabled.
-- Never use the playground to bypass worker restrictions.
-- Keep privileged operations within the authorized playground and task scope.
-- Do not clean up playground resources unless requested by the human.
+- Use existing SSH access with host verification. Exclude sensitive data and production credentials. Respect worker restrictions.
+- Limit privileged actions to authorized playground work. Never clean up unless requested.
 
 ## Workflow
 
-Include the SSH destination, sudo authorization and task scope in the coding agent handoff.
-Declare local external repository dependencies explicitly for each handoff using
-the external repository rules in [FOUNDATION.md](../FOUNDATION.md).
-
-The coding agent may use the playground when useful for the task, including installing dependencies, running Docker containers, building test environments and performing integration or end-to-end tests.
-
-The coding agent must verify access before use and report any access or permission issues.
-
-Report the resources created on the playground so they can be cleaned up later if requested.
+- Include destination, sudo permission, scope and local repository declarations in the handoff.
+- Require access verification before use. Report permission issues and created resources.
+- Within scope, allow dependency installation, Docker, environment setup and integration or end-to-end testing.

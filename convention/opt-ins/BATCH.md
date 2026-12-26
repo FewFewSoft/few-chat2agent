@@ -14,59 +14,24 @@ rules. The batch uses existing Codex authentication.
 
 ## HEADLESS workflow
 
-HEADLESS is a workflow mode of BATCH. Prepare the plan with [!plan](#plan);
-apply the approved execution and deferral rules below.
-
-In each HEADLESS prompt, require autonomous reasonable and reversible decisions
-within the approved scope, adherence to project conventions, documented
-assumptions, and validation against explicit acceptance criteria. Include
-applicable active opt-in constraints, safety requirements and permissions.
-Require verification of prerequisite artifacts and acceptance criteria when
-dependencies exist; if insufficient, report the blocker. Defer decisions that
-need human input or additional authorization, report the reason, preserve
-partial work, and complete independent authorized work without interactive
-interruptions. Never expand permissions or bypass safety controls. Report
-actual functional outcomes, evidence, and checks performed, including
-limitations and deferred work. Do not claim success if required work or checks
-remain incomplete.
+- Prepare an ordered plan with [!plan](#plan). Include permissions, active opt-ins, safety requirements and acceptance checks in each prompt.
+- Require autonomous, reasonable and reversible decisions within scope. Follow project conventions and document assumptions. Verify prerequisite artifacts and criteria before dependent work.
+- Defer decisions requiring human input or further permission. Preserve partial work and continue independent authorized tasks without interruptions. Report outcomes, evidence, checks, limitations and deferred work.
 
 ## Approved HEADLESS execution
 
-For a HEADLESS plan, launch the approved feasible subset through BATCH only
-after `!go` or conversational GO, even
-when other tasks remain deferred. Exclude deferred tasks and all their direct
-and transitive dependents from the manifest, preserving dependencies among
-included tasks. Never expand permissions or silently remove a required
-prerequisite. If no task is feasible, report the deferred items and launch
-nothing. Apply safety and admission requirements without interactive
-interruptions; defer tasks requiring a human decision and continue independent
-admissible work. If the approved scope materially changes, obtain a new
-authorization for that change. Report the batch ID, launched scope, assumptions,
-and all deferred tasks with their reasons. On authorized follow-up, report the
-actual functional outcomes, warnings and outstanding work, including deferred tasks.
-Only confirmed SUCCEEDED and WARNING prerequisites release dependencies; report
-nonblocking warning findings and block direct and transitive dependents of
-insufficient outcomes while independent admissible branches continue.
+- After `!go` or conversational GO, launch the approved feasible subset through BATCH. Exclude deferred tasks and all direct and transitive dependents. Preserve valid dependencies. If no task is feasible, launch nothing.
+- Never expand permissions or drop prerequisites. Seek new approval for material changes.
+- Report batch ID, launched scope, assumptions and deferred IDs with reasons. On requested follow-up include actual functional outcomes, warnings and outstanding work.
 
 ## Prepare a manifest
 
-Each task needs a unique `id` and **exactly one** of `prompt` (inline text) or `prompt_file` (path to a UTF-8 text file). The task list must not be empty. Relative project and prompt-file paths are resolved relative to the manifest's directory. The project directory must already exist.
-
-Check the verified checkout with `few-chat2agent manual status` and stop if
-it fails. Write generated temporary manifests under `${FEW_CHAT2AGENT_CHECKOUT}/data/manifests/`
-using unique filenames created by `mktemp`. Set `umask 077`, create the
-`data/` and `data/manifests/` directories with mode 0700 if absent, and verify
-that both are real directories owned by the launching UID with mode 0700
-before writing there. Stop if that check fails. Keep generated manifests and any generated prompt files
-private (mode 0600) and retain them for postmortem review. Use absolute
-paths for projects and existing prompt files when generating a manifest
-there. Keep permanent user manifests at their existing paths.
-
-For longer instructions, use `"prompt_file": "prompts/implement.txt"` instead of `prompt`. The batch snapshots the prompt contents when it starts; later edits to those files do not change an existing batch.
-
-Keep each task independently understandable. A later task may rely on files created by an earlier one, but it is not automatically a continuation of the same coding agent session.
-
-Set `type` to `few-chat2agent.batch-manifest` and `version` to 1 and put `project` on every task. Use `depends_on` for task IDs whose confirmed SUCCEEDED or WARNING outcome is required before a task can start. Check unique IDs, missing references and cycles before approval. Independent tasks can overlap when their declared resources are compatible and both parallel limits permit it.
+- Propose the batch and obtain explicit approval before launch. Check unique IDs, valid dependencies and acyclicity before approval.
+- Verify `few-chat2agent manual status` succeeds. Use `umask 077` and `mktemp` under `${FEW_CHAT2AGENT_CHECKOUT}/data/manifests/`. Create missing data and manifests directories with mode 0700. Verify both are real directories owned by the launching UID with mode 0700 or stop.
+- Retain generated manifests and prompts privately (0600) for review. Use absolute project and existing prompt paths there. Leave permanent manifests in place. Relative paths resolve from the manifest directory.
+- Set `type` to `few-chat2agent.batch-manifest` and `version` to 1. Use a nonempty task list. Each task needs an existing project, unique `id` and exactly one self-contained `prompt` or UTF-8 `prompt_file` (preferred for long instructions). Prompts freeze at launch. Dependencies do not continue sessions.
+- Follow [FOUNDATION.md](../FOUNDATION.md) for per-task repositories, nested access and write scopes. Omitted scopes or `["/"]` reserve the whole project. Scoped tasks skip Git. Unsupported mounts and filesystems are refused.
+- Default `max_parallel` is 1. Independent compatible tasks may overlap within batch and shared host limits. Direct and batch launchers must agree on capacity per UID and coordination directory or wait.
 
 ```json
 {
@@ -80,20 +45,6 @@ Set `type` to `few-chat2agent.batch-manifest` and `version` to 1 and put `projec
   ]
 }
 ```
-
-Declare every authorized external dependency per task using `repositories_ro` for inspection and `repositories_rw` for scoped edits. Omit both arrays or leave them empty for a primary-only task. Use directory basenames under the worker account's HOME and report missing or invalid repositories. Nested handoffs also require explicit modes within the current task's scope. Follow the external repository rules in [FOUNDATION.md](../FOUNDATION.md).
-
-The manifest's `max_parallel` defaults to 1. Direct runs and batch tasks
-share the configured host capacity per UID and coordination directory. Concurrent launchers must agree
-on the host cap. A conflict with an active launcher requires waiting for that
-launcher to finish or using the same authorized configuration.
-
-Declare `write_scopes` only when the task can confine its primary-project writes
-to the listed directories. Use a nonempty array of paths rooted at the primary
-project. Omission or `["/"]` reserves the whole project. Tasks retain the whole
-project as read context and start at its root. Scoped tasks skip Git commands
-and discovery. Root-level file edits require `"/"`. Use directory paths without traversal
-components or symlinks; unsupported mounts and filesystems are refused.
 
 ## Run and inspect
 
@@ -184,13 +135,8 @@ is blocked or deferred, do not report the overall plan as successful.
 
 ## Scope and limitations
 
-The batch holds the union of its tasks' resources across task boundaries, using the strongest requested mode for each root. Each task declares its primary-project write scope and applies the common HOME and mode rules. A writable external dependency can prevent otherwise independent tasks from overlapping. The batch saves each task's selected repository names, canonical roots, effective modes, and identities. Resume reuses the saved declarations and checks the current bindings and root identities before continuing pending tasks or admitting authorized new attempts. A resource change detected before execution stops the affected task before the coding agent starts. An unconfirmed descendant can leave a protective fence. Follow the external repository rules in [FOUNDATION.md](../FOUNDATION.md).
-
-This is **not a security sandbox**: another terminal, an external coding agent launcher, or a process with the same user permissions can still modify the files. Use cooperating launchers and declare compatible scopes for concurrent work.
-
-Batches use direct mode. Ambiguous nested roots, linked Git worktrees and unsupported mount layouts are refused. RO expresses cooperation among launchers and does not enforce filesystem permissions.
-
-The source checkout provides the full technical contract in `specs/runtime-batch-execution.md`.
+- Batches reserve the union of resources across tasks using the strongest mode per root. External writes can prevent parallelism. Resume verifies saved roots, names, modes and identities before admission. Resource drift stops affected launches. Unconfirmed descendants may leave protective fences.
+- Batches use direct mode. Reject ambiguous nested roots, linked Git worktrees and unsupported mounts. Cooperative scopes cannot prevent independent writers. See `specs/runtime-batch-execution.md`.
 
 # Commands
 

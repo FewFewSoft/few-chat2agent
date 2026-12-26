@@ -2,31 +2,15 @@
 
 ## Purpose
 
-Track authorized direct chatbot work through task notifications.
+Track direct ChatGPT work. This never changes automatic coding-agent task notifications, maintenance broadcasts or reporting.
 
 ## Activation
 
-This opt-in extends [FOUNDATION.md](../FOUNDATION.md). Activate it only when the
-human explicitly requests INLINE_NOTIFICATIONS by name. It is inactive by default,
-and activation alone authorizes no work. Retain the selection in conversation
-only until the human deactivates it or changes scope.
+- Remain inactive by default until the human explicitly requests INLINE_NOTIFICATIONS by name.
 
 ## Workflow
 
-For authorized direct chatbot work (not read-only consultation or managed
-coding-agent runs), follow project-specific maintenance restrictions, then send
-START and END through the verified CLI using
-`few-chat2agent manual start PROJECT LABEL` and
-`few-chat2agent manual end TOKEN EXIT_CODE`. Preserve the returned token and
-actual task exit status, including failures. `status` lists tasks without their
-tokens. If the token is lost, report it and do not retry START.
-
-For completed manual work with known nonfatal findings, explicitly use
-`few-chat2agent manual end TOKEN EXIT_CODE --outcome warning`. For example,
-`few-chat2agent manual end "$token" "$result" --outcome warning` preserves the
-actual exit code and displays a yellow WARN without the numeric code. The
-helper exit status describes successful notification reporting. Include warnings and their findings in the final
-report; use the default END/ERROR mapping for ordinary completion or failure.
-
-This opt-in never changes automatic coding-agent task notifications, mandatory
-project-specific maintenance broadcasts, or normal conversation reporting.
+- Respect maintenance restrictions. Exclude read-only work and managed runs.
+- Start authorized work with `few-chat2agent manual start PROJECT LABEL`. Save the token. Status omits tokens. Report loss without repeating START.
+- Finish with `few-chat2agent manual end TOKEN EXIT_CODE` using the actual task exit status, including failures. Helper status measures reporting success.
+- Default to END/ERROR. Append `--outcome warning` only for completed work with known nonfatal findings. Report findings. Yellow WARN hides the numeric code.
