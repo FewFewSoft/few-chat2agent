@@ -51,9 +51,10 @@ Failed state writes preserve tasks for retry. Same-user processes are trusted.
 
 Manual END accepts an optional final pair `--outcome warning` only. It
 explicitly categorizes a completed manual task with known nonfatal findings
-as `⚠️ WARNING` instead of END or ERROR. Preserve the actual integer exit
-code (0..255), include it in the warning notice, and deliver it through
-the same terminal notification path with yellow color and completion bell.
+as `⚠️ WARN` instead of END or ERROR. Preserve the actual integer exit
+code (0..255) without displaying it in the warning notice, and deliver the
+notice through the same terminal notification path with yellow color and
+completion bell.
 The helper exit status describes successful reporting, not the task outcome.
 Without the option retain the existing mapping (zero END, nonzero ERROR).
 Reject invalid or repeated options and nonmanual/managed task tokens before
@@ -63,13 +64,17 @@ batch, retry, admission, or process exit semantics. Do not infer warning
 from numeric exit codes; the caller must select it explicitly.
 
 For managed batch tasks, the public manual override is never accepted. The
-runner may derive a yellow ⚠️ WARNING notice only from a validated
-`few-chat2agent.functional-result` WARNING with native code 0, confirmed
-session, successful capture and no cancellation or uncertainty. An insufficient
-functional result receives the red ❌ ERROR marker even when the real native
-code is zero; a confirmed success retains green ✅ END. The completion bell
-applies to warning as well. Preserve raw exit code, result evidence and
-existing metadata/quota reminders. Notification is best effort; batch receipt
+runner may derive a yellow ⚠️ WARN notice from a validated
+`few-chat2agent.functional-result` WARNING or PARTIAL with native code 0,
+confirmed session, successful capture and no cancellation or uncertainty.
+Other insufficient functional results receive the red ❌ ERROR marker even
+when the real native code is zero; a confirmed success retains green ✅ END.
+For a non-success functional outcome with native code 0, display the outcome.
+Notifications omit numeric exit codes for all completion statuses.
+PARTIAL remains insufficient for dependency admission; only the notification
+severity changes. The completion bell applies to warning as well. Preserve
+the raw exit code in result evidence and preserve existing metadata/quota
+reminders. Notification is best effort; batch receipt
 and coordination evidence, not the marker or terminal delivery, determine
 admissibility. See the [batch contract](runtime-batch-execution.md).
 Malformed registry entries reject a transition before any state write or notice;

@@ -1648,7 +1648,7 @@ class BatchCliTests(unittest.TestCase):
         )
         result = self.batch("run", manifest)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("⚠️ WARNING", result.stdout)
+        self.assertIn("⚠️ WARN", result.stdout)
         batch_id = self.batch_id(result.stdout)
         report = self.report(batch_id)
         self.assertEqual(report["status"], "warning")
@@ -1690,7 +1690,7 @@ class BatchCliTests(unittest.TestCase):
         self.assertTrue(
             all(row["result"]["functional"] is None for row in report["tasks"][:4])
         )
-        self.assertNotIn("⚠️ WARNING", result.stdout)
+        self.assertNotIn("⚠️ WARN", result.stdout)
         self.assertEqual(result.stdout.count("❌ ERROR"), 4)
         self.assertIn("✅ END", result.stdout)
 
@@ -1765,6 +1765,10 @@ class BatchCliTests(unittest.TestCase):
         )
         for rank in (0, 3, 5):
             self.assertEqual(report["tasks"][rank]["result"]["process_exit"], 0)
+        self.assertIn("⚠️ WARN", result.stdout)
+        self.assertIn("outcome: PARTIAL", result.stdout)
+        self.assertIn("❌ ERROR", result.stdout)
+        self.assertIn("outcome: UNKNOWN", result.stdout)
         self.assertEqual((self.project / "order").read_text(), "partial-functional\n")
         self.assertEqual((self.other / "order").read_text(), "missing-functional\n")
         self.assertEqual((self.third / "order").read_text(), "independent\n")

@@ -72,8 +72,8 @@ class WarningTests(unittest.TestCase):
         )
         message, phase, code = task_registry_cli.cli_notify.call_args.args
         self.assertEqual((phase, code), ("WARNING", 255))
-        self.assertIn("⚠️ WARNING", message)
-        self.assertIn("exit code: 255", message)
+        self.assertIn("⚠️ WARN", message)
+        self.assertNotIn("exit code:", message)
         self.assertIn("🤖 0", message)
         self.assertEqual(self.state, {})
         self.assertEqual(
@@ -160,9 +160,12 @@ class WarningTests(unittest.TestCase):
 
     def test_batch_notice_classification_preserves_native_code(self):
         for outcome, code, phase, marker in [
-            ("WARNING", 0, "WARNING", "⚠️ WARNING"),
+            ("WARNING", 0, "WARNING", "⚠️ WARN"),
             ("SUCCEEDED", 0, "END", "✅ END"),
-            ("PARTIAL", 0, "ERROR", "❌ ERROR"),
+            ("PARTIAL", 0, "WARNING", "⚠️ WARN"),
+            ("FAILED", 0, "ERROR", "❌ ERROR"),
+            ("BLOCKED", 0, "ERROR", "❌ ERROR"),
+            ("PARTIAL", 7, "END", "❌ ERROR"),
             ("UNKNOWN", 0, "ERROR", "❌ ERROR"),
             ("WARNING", 7, "END", "❌ ERROR"),
             (None, 0, "END", "✅ END"),
@@ -178,6 +181,9 @@ class WarningTests(unittest.TestCase):
             message, actual_phase, actual_code = notify.call_args.args
             self.assertEqual((actual_phase, actual_code), (phase, code))
             self.assertIn(marker, message)
+            if code == 0 and outcome not in (None, "SUCCEEDED"):
+                self.assertIn(f"outcome: {outcome}", message)
+            self.assertNotIn("exit code:", message)
 
     def test_strict_warning_capture_and_result(self):
         result = RunResult("codex", 0, process_exit=0, functional=WARNING)
@@ -473,4 +479,5 @@ class WarningTests(unittest.TestCase):
             message, actual_phase, actual_code = notify.call_args.args
             self.assertEqual((actual_phase, actual_code), (phase, code))
             self.assertIn(marker, message)
-            self.assertNotIn("WARNING", message)
+            self.assertNotIn("⚠️ WARN", message)
+            self.assertNotIn("exit code:", message)

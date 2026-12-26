@@ -16,7 +16,8 @@ tokens. If the token is lost, report it and do not retry START.
 For completed manual work with known nonfatal findings, explicitly use
 `few-chat2agent manual end TOKEN EXIT_CODE --outcome warning`. For example,
 `few-chat2agent manual end "$token" "$result" --outcome warning` preserves the
-actual exit code and displays a yellow WARNING. The helper exit status reports
+actual exit code and displays a yellow WARN without the numeric code. The
+helper exit status reports
 notification reporting success. Include warnings and their findings in the final
 report; use the default END/ERROR mapping for ordinary completion or failure.
 

@@ -256,7 +256,9 @@ def end(
             duration = format_duration(elapsed)
             phase = "UNKNOWN" if uncertain else "END"
             if not uncertain and not cancelled:
-                if manual_warning or (code == 0 and batch_result == "WARNING"):
+                if manual_warning or (
+                    code == 0 and batch_result in ("WARNING", "PARTIAL")
+                ):
                     phase = "WARNING"
                 elif (
                     code == 0
@@ -267,7 +269,7 @@ def end(
             marker = (
                 "⚠ UNKNOWN"
                 if phase == "UNKNOWN"
-                else "⚠️ WARNING"
+                else "⚠️ WARN"
                 if phase == "WARNING"
                 else "❌ ERROR"
                 if phase == "ERROR" or code != 0
@@ -280,8 +282,10 @@ def end(
                 )
             else:
                 suffix = f" ({duration})"
-            if phase in ("WARNING", "ERROR"):
-                suffix += f" | exit code: {code}"
+            if not uncertain and not cancelled and code == 0 and batch_result not in (
+                None, "SUCCEEDED"
+            ):
+                suffix += f" | outcome: {batch_result}"
             reminder = ()
             if quota_enabled and task["mode"] == "Codex" and not uncertain:
                 reminder = ("Codex usage: unavailable",)

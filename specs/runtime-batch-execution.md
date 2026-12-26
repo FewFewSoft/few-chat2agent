@@ -324,8 +324,11 @@ authorization.
 ## Notifications and scope of guarantees
 
 The runner publishes START. For a batch task, report validated captured WARNING
-as ⚠️ WARNING (yellow), SUCCEEDED as ✅ END (green), and a conclusive insufficient
-functional result as ❌ ERROR (red), even when the real process exit is 0.
+and PARTIAL as ⚠️ WARN (yellow), SUCCEEDED as ✅ END (green), and other
+insufficient functional results as ❌ ERROR (red), even when the real process
+exit is 0. Display the functional outcome for native code 0 when it is not
+SUCCEEDED; omit numeric exit codes from notifications. PARTIAL continues to block dependent tasks; its notification is
+not evidence of acceptance.
 Do not advertise a warning when a technical error, uncertainty, cancellation
 or invalid capture takes precedence. Receipt validation remains authoritative
 for admissions. Direct ordinary tasks retain the existing behavior. Already
