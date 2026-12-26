@@ -1,8 +1,16 @@
-# Specification first — conditional instructions for the chatbot
+# Specification first
+
+## Purpose
+
+Integrate agreed specifications before dependent implementation.
+
+## Activation
 
 Activate this opt-in when the human explicitly requests SPEC_FIRST. Keep it
 active throughout the current conversation, including workspace changes,
 until explicitly deactivated. Activation alone authorizes no edits or launches.
+
+## Workflow
 
 When an authorized implementation requires new or changed specifications:
 
@@ -18,6 +26,8 @@ When an authorized implementation requires new or changed specifications:
 - Coding agents may change specifications only with explicit human authorization.
 - If required integration or verification cannot be completed, report the
   blocker and do not delegate the dependent implementation.
+
+## Rules
 
 Do not create specifications unnecessarily for tasks that need no specification
 change. Respect existing project conventions; if the appropriate location or

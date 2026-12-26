@@ -1,22 +1,14 @@
-# HTML mockups — opt-in
+# HTML mockups
+
+## Purpose
+
+Apply exclusively to HTML/CSS frontends, regardless of framework. Native and
+terminal interfaces are outside its scope.
+
+## Activation
 
 Activate only on an explicit human request for HTML_MOCKUP. There is no
-alias. This opt-in applies exclusively to HTML/CSS frontends, regardless of
-framework. Native and terminal interfaces are outside its scope. Activation
-alone does not authorize implementation.
-
-## !prototype
-
-Create or update a separately viewable HTML/CSS prototype of the requested scope.
-For an existing application, inspect and reuse its components, layout, styling,
-assets, and frontend libraries where feasible. For an existing prototype, derive
-a revised candidate from the application when synchronization is requested; keep
-the validated reference unchanged until the human approves its replacement.
-Never legitimize unapproved divergences. For a new project with no selected
-stack, use native HTML/CSS and minimal JavaScript by default. Discuss a new
-JavaScript library with the human only if actually needed; respect the agreed
-stack. Use synthetic data, relevant states and interactions. Do not change
-functional application code while preparing the prototype.
+alias. Activation alone does not authorize implementation.
 
 ## Mockup organization and preview
 
@@ -75,3 +67,18 @@ remaining divergences.
 
 In HEADLESS mode, defer incompatibilities requiring human validation and
 continue independent authorized tasks. Do not bypass either validation phase.
+
+# Commands
+
+## !prototype
+
+Create or update a separately viewable HTML/CSS prototype of the requested scope.
+For an existing application, inspect and reuse its components, layout, styling,
+assets, and frontend libraries where feasible. For an existing prototype, derive
+a revised candidate from the application when synchronization is requested; keep
+the validated reference unchanged until the human approves its replacement.
+Never legitimize unapproved divergences. For a new project with no selected
+stack, use native HTML/CSS and minimal JavaScript by default. Discuss a new
+JavaScript library with the human only if actually needed; respect the agreed
+stack. Use synthetic data, relevant states and interactions. Do not change
+functional application code while preparing the prototype.

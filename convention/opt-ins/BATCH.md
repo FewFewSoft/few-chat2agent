@@ -1,37 +1,21 @@
-# Batch orchestration — conditional instructions for the chatbot
+# Batch orchestration
 
-Activate this opt-in after explicit human activation or an explicit request for batch execution. It supplements `convention/FOUNDATION.md`; all its authorization and safety boundaries remain in force.
+## Purpose
 
-Use a batch when multiple tasks can be specified in advance and require no human decisions between tasks. Propose the batch and obtain explicit human approval before launching it. Use the normal direct runner for ordinary single-task requests unless they belong to an approved HEADLESS plan. The batch uses existing Codex authentication.
+Use a batch when multiple tasks can be specified in advance and require no human
+decisions between tasks. Use the normal direct runner for ordinary single-task
+requests unless they belong to an approved HEADLESS plan.
 
-## !plan
+## Activation
 
-With BATCH explicitly active, prepare an ordered list of HEADLESS tasks for
-autonomous execution. HEADLESS is a workflow mode, not a separate opt-in.
-Use the agreed objective, current project evidence, applicable specifications,
-and existing permissions. Minimize preliminary interactions: make reasonable,
-reversible technical decisions within scope, follow project conventions, and
-record assumptions. Isolate tasks that genuinely require a human decision
-or additional authorization. Do not pause planning independent tasks for them.
-
-For each task, specify a unique ID, primary project, authorized repositories
-and write scope, self-contained instructions, dependencies, expected outcome,
-and acceptance checks. Identify deferred tasks with the decision or authorization
-needed and all their direct and transitive dependents. Validate that dependency
-references exist and are acyclic; state any unresolved dependency assumptions.
-Order tasks by dependency and identify the feasible subset. Apply the HEADLESS
-instructions in BATCH to each feasible task. Present the full plan, assumptions,
-deferred items, and proposed executable subset as one explicit pending proposal
-for approval. `!plan` never launches tasks or performs implementation.
+Activate BATCH explicitly or through an explicit request for batch execution.
+Follow [FOUNDATION.md](../FOUNDATION.md) for all shared authorization and safety
+rules. The batch uses existing Codex authentication.
 
 ## HEADLESS workflow
 
-HEADLESS is a mode of the BATCH workflow.
-Prepare the ordered plan with `!plan`; launch only the approved feasible
-subset with `!go` or conversational GO. Exclude deferred tasks and every
-transitive dependent, keeping their IDs and reasons in the plan for reporting.
-The executable manifest must contain only approved tasks and valid dependencies.
-Keep independent feasible tasks eligible even when others need human decisions.
+HEADLESS is a workflow mode of BATCH. Prepare the plan with [!plan](#plan);
+apply the approved execution and deferral rules below.
 
 In each HEADLESS prompt, require autonomous reasonable and reversible decisions
 within the approved scope, adherence to project conventions, documented
@@ -48,7 +32,8 @@ remain incomplete.
 
 ## Approved HEADLESS execution
 
-For a HEADLESS plan, launch the approved feasible subset through BATCH, even
+For a HEADLESS plan, launch the approved feasible subset through BATCH only
+after `!go` or conversational GO, even
 when other tasks remain deferred. Exclude deferred tasks and all their direct
 and transitive dependents from the manifest, preserving dependencies among
 included tasks. Never expand permissions or silently remove a required
@@ -206,3 +191,25 @@ This is **not a security sandbox**: another terminal, an external coding agent l
 Batches use direct mode. Ambiguous nested roots, linked Git worktrees and unsupported mount layouts are refused. RO expresses cooperation among launchers and does not enforce filesystem permissions.
 
 The source checkout provides the full technical contract in `specs/runtime-batch-execution.md`.
+
+# Commands
+
+## !plan
+
+With BATCH explicitly active, prepare an ordered list of HEADLESS tasks for
+autonomous execution. HEADLESS is a workflow mode, not a separate opt-in.
+Use the agreed objective, current project evidence, applicable specifications,
+and existing permissions. Minimize preliminary interactions: make reasonable,
+reversible technical decisions within scope, follow project conventions, and
+record assumptions. Isolate tasks that genuinely require a human decision
+or additional authorization. Do not pause planning independent tasks for them.
+
+For each task, specify a unique ID, primary project, authorized repositories
+and write scope, self-contained instructions, dependencies, expected outcome,
+and acceptance checks. Identify deferred tasks with the decision or authorization
+needed and all their direct and transitive dependents. Validate that dependency
+references exist and are acyclic; state any unresolved dependency assumptions.
+Order tasks by dependency and identify the feasible subset. Apply the HEADLESS
+instructions in BATCH to each feasible task. Present the full plan, assumptions,
+deferred items, and proposed executable subset as one explicit pending proposal
+for approval. `!plan` never launches tasks or performs implementation.

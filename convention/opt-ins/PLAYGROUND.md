@@ -1,8 +1,12 @@
-# Playground — Conditional instructions for the chatbot
+# Playground
+
+## Purpose
+
+Use a dedicated, isolated environment for experimentation and testing.
 
 ## Activation
 
-Load this opt-in only when explicitly requested or approved by the human.
+Activate PLAYGROUND only when explicitly requested by name by the human.
 
 Confirm the following information unless already provided:
 
@@ -11,9 +15,7 @@ Confirm the following information unless already provided:
 
 Activation does not authorize unrelated tasks.
 
-## Safety guidelines
-
-The playground is a dedicated, isolated environment for experimentation and testing.
+## Rules
 
 - Keep sensitive data and production credentials off the playground.
 - Use existing SSH access and keep host verification enabled.
@@ -21,7 +23,7 @@ The playground is a dedicated, isolated environment for experimentation and test
 - Keep privileged operations within the authorized playground and task scope.
 - Do not clean up playground resources unless requested by the human.
 
-## Usage
+## Workflow
 
 Include the SSH destination, sudo authorization and task scope in the coding agent handoff.
 Declare local external repository dependencies explicitly for each handoff using

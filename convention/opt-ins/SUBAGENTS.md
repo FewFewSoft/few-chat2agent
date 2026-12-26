@@ -1,8 +1,12 @@
-# Subagents — opt-in
+# Subagents
 
-Activate only when the human explicitly requests SUBAGENTS by name. This
-convention allows the chatbot to consider the coding agent's native subagents
-when planning and writing handoffs. It does not activate a separate
+## Purpose
+
+Consider the coding agent's native subagents when planning and writing handoffs.
+
+## Activation
+
+Activate only when the human explicitly requests SUBAGENTS by name. It does not activate a separate
 orchestrator, grant additional permissions, or require delegation for every task.
 
 ## Delegation strategy

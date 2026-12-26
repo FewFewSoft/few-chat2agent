@@ -1,5 +1,11 @@
 # Personal AGENTS.md templates
 
+## Purpose
+
+Adapt and maintain the human’s personal project instruction templates.
+
+## Activation
+
 Activate this optional opt-in only when the human explicitly requests
 `AGENTS_TEMPLATE` by name. Keep it active for the conversation and apply the
 foundation's access and authorization rules.

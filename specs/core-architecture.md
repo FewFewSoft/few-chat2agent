@@ -33,6 +33,13 @@ The optional [SPEC_FIRST opt-in](../convention/opt-ins/SPEC_FIRST.md) requires
 ChatGPT to directly integrate and verify required specification changes before
 implementation handoff. It is explicitly activated for the conversation and
 adds no runtime enforcement or new execution permissions.
+The optional [SELFCARE opt-in](../convention/opt-ins/SELFCARE.md) governs
+explicitly approved direct maintenance of the active orchestrator via Remote
+Desktop Commander and optional delegated maintenance on a separate development
+copy. Delegated maintenance cannot change `convention/`, `AGENTS.md` or
+`README.md`; integration is separately approved. These are conversational
+restrictions, not new runtime permissions or CLI commands. The active checkout
+remains inadmissible as a coding-agent target.
 The public CLI calls packaged application services. Human bootstrap commands
 prepare the bridge and SSH reminder without automatic Python dependency syncing.
 

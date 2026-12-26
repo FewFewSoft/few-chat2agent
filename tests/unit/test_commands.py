@@ -18,6 +18,10 @@ COMMANDS = {
 }
 
 
+def without_code_fences(document):
+    return re.sub(r"(?ms)^[ \t]*```[^\n]*\n.*?^[ \t]*```[ \t]*$", "", document)
+
+
 class CommandsDocumentationTests(unittest.TestCase):
     def test_only_canonical_convention_is_referenced(self):
         old_name = "_".join(("PROMPT", "SHORTCUTS"))
@@ -41,6 +45,7 @@ class CommandsDocumentationTests(unittest.TestCase):
         for path, reference in (
             ("AGENTS.md", "convention/FOUNDATION.md"),
             ("convention/opt-ins/BATCH.md", "../FOUNDATION.md"),
+            ("convention/opt-ins/SELFCARE.md", "../FOUNDATION.md"),
             ("specs/workflow-commands.md", "../convention/FOUNDATION.md"),
         ):
             with self.subTest(path=path):
@@ -54,6 +59,7 @@ class CommandsDocumentationTests(unittest.TestCase):
                 "HTML_MOCKUP.md",
                 "INLINE_NOTIFICATIONS.md",
                 "PLAYGROUND.md",
+                "SELFCARE.md",
                 "SPEC_FIRST.md",
                 "SUBAGENTS.md",
             },
@@ -64,6 +70,20 @@ class CommandsDocumentationTests(unittest.TestCase):
         self.assertEqual(set(re.findall(r"^## !(\w+)", foundation, re.MULTILINE)), COMMANDS)
         self.assertEqual(set(re.findall(r"^\| `!(\w+)", foundation, re.MULTILINE)), COMMANDS)
         self.assertIn("`!status complete !commit !remaining`", foundation)
+
+    def test_convention_commands_have_a_common_section(self):
+        for path in (FOUNDATION, *(ROOT / "convention/opt-ins").glob("*.md")):
+            with self.subTest(path=path):
+                document = without_code_fences(path.read_text())
+                self.assertIn("## Purpose", document)
+                commands = re.findall(r"^## !", document, re.MULTILINE)
+                if commands:
+                    self.assertEqual(document.count("\n# Commands\n"), 1)
+                    before, after = document.split("\n# Commands\n", 1)
+                    self.assertNotRegex(before, r"(?m)^## !")
+                    self.assertEqual(len(re.findall(r"^## !", after, re.MULTILINE)), len(commands))
+                else:
+                    self.assertNotIn("\n# Commands\n", document)
 
     def test_cleanup_requires_explicit_deletion_approval(self):
         foundation = FOUNDATION.read_text()
@@ -111,7 +131,7 @@ class CommandsDocumentationTests(unittest.TestCase):
         foundation = FOUNDATION.read_text()
         activation = " ".join(foundation.split("## !help", 1)[0].split())
         section = " ".join(
-            foundation.split("## !lint\n", 1)[1].split("## !go", 1)[0].split()
+            foundation.split("## !lint\n\n", 1)[1].split("## !test", 1)[0].split()
         )
         for rule in (
             "first authorized access to a project",
@@ -144,7 +164,7 @@ class CommandsDocumentationTests(unittest.TestCase):
 
     def test_lint_checks_precede_single_safe_correction(self):
         section = " ".join(
-            FOUNDATION.read_text().split("## !lint\n", 1)[1].split("## !go", 1)[0].split()
+            FOUNDATION.read_text().split("## !lint\n\n", 1)[1].split("## !test", 1)[0].split()
         )
         for rule in (
             "no concurrent task",
@@ -170,7 +190,7 @@ class CommandsDocumentationTests(unittest.TestCase):
     def test_headless_plan_and_approval_contract(self):
         foundation = FOUNDATION.read_text()
         batch = BATCH.read_text()
-        plan = batch.split("## !plan\n", 1)[1].split("## HEADLESS workflow", 1)[0]
+        plan = batch.split("## !plan\n", 1)[1]
         approval = batch.split("## Approved HEADLESS execution", 1)[1].split(
             "## Prepare a manifest", 1
         )[0]
@@ -234,6 +254,143 @@ class CommandsDocumentationTests(unittest.TestCase):
         ):
             with self.subTest(rule=rule):
                 self.assertIn(rule, " ".join(opt_in.split()))
+
+    def test_selfcare_requires_activated_mode_and_approved_scope(self):
+        foundation = " ".join(FOUNDATION.read_text().split())
+        reference = "opt-ins/SELFCARE.md"
+        self.assertIn(reference, foundation)
+        self.assertIn("explicitly activated SELFCARE opt-in", foundation)
+        self.assertIn("if inactive, suggest SELFCARE and wait", foundation)
+        for rule in (
+            "Immediately before any ChatGPT-initiated coding-agent launch or resume",
+            "`data/SELFCARE`",
+            "a marker from a previous boot is inactive",
+            "Authorized direct maintenance under SELFCARE is exempt",
+            "read-only operations and cancellation remain available",
+            "not a runtime admission lock",
+        ):
+            with self.subTest(rule=rule):
+                self.assertIn(rule, foundation)
+        opt_in = " ".join((FOUNDATION.parent / reference).read_text().split())
+        for rule in (
+            "explicitly requests SELFCARE by name",
+            "inactive by default",
+            "not authorization to edit",
+            "normal GO or `!go`",
+            "do not require a second confirmation",
+            "Do not launch a coding agent against the active checkout",
+            "expected benefit",
+            "Delegated work is allowed only on a separate development copy",
+            "`convention/`, `AGENTS.md` and `README.md` are read-only",
+            "Record a baseline of the protected paths",
+            "reject the delegated result for integration",
+            "Direct chatbot maintenance may change these paths when explicitly approved",
+            "separate explicitly approved direct maintenance operation",
+            "checking quiescence",
+            "Create the marker atomically with exclusive creation",
+            "`owner=<conversation ID>`",
+            "`started_at=<UTC ISO-8601 timestamp>`",
+            "`boot_id=<current /proc/sys/kernel/random/boot_id>`",
+            "timestamp is for diagnostics",
+            "project path alone grants no exemption",
+            "marker from a previous boot is stale",
+            "Remove only the marker owned by the current conversation",
+            "Do not clear an active marker merely because it is old",
+            "not a kernel lock or proof of quiescence",
+            "direct terminal writes from Remote Desktop Commander",
+            "`/dev/pts/N` pseudoterminals and `/dev/ttyN` consoles",
+            "character devices owned by the current worker user",
+            "O_NONBLOCK | O_NOCTTY | O_NOFOLLOW",
+            "with `fstat` before writing",
+            "do not issue manual task notifications or use `wall`",
+            "device permissions or pre-login banners",
+            "✅ few-chat2agent maintenance completed.",
+            "=== COPY THIS PROMPT INTO YOUR ACTIVE CONVERSATIONS ===",
+            '<absolute checkout>/convention/FOUNDATION.md',
+            "refresh the currently active opt-ins",
+            "verified canonical checkout path",
+            "one logical line",
+            "same bold cyan heading as the SSH login reminder",
+            "Convention maintenance",
+            "`# Commands` section",
+            "one `## !command` heading",
+            "Preserve approved behavior, protections",
+            "Resolve genuine policy conflicts with the human",
+            "exactly one worker-terminal broadcast",
+            "without separate explicit authorization",
+        ):
+            with self.subTest(rule=rule):
+                self.assertIn(rule, opt_in)
+        agents = (ROOT / "AGENTS.md").read_text()
+        self.assertIn("convention/opt-ins/SELFCARE.md", agents)
+        self.assertIn("not an admissible", " ".join(agents.split()))
+        self.assertIn(
+            "`convention/`, `AGENTS.md` and `README.md` are read-only",
+            " ".join(agents.split()),
+        )
+        self.assertNotIn("MAINTENANCE IN PROGRESS", agents)
+        self.assertIn("MAINTENANCE IN PROGRESS", opt_in)
+        self.assertNotRegex(
+            without_code_fences((FOUNDATION.parent / reference).read_text()),
+            r"(?m)^## !",
+        )
+
+    def test_selfcare_documents_concise_opt_in_template(self):
+        opt_in = (FOUNDATION.parent / "opt-ins/SELFCARE.md").read_text()
+        template = opt_in.split("```markdown\n", 1)[1].split("\n```", 1)[0]
+        self.assertEqual(
+            [line for line in template.splitlines() if line.startswith("#")],
+            [
+                "# <Opt-in name>",
+                "## Purpose (1)",
+                "## Activation (1)",
+                "## <Topic> (0..n)",
+                "# Procedure (0..1)",
+                "## Step <n> — <Action> (1..n)",
+                "# Commands (0..1)",
+                "## !<command> (1..n)",
+                "# Reference (0..1)",
+                "## <Topic> (1..n)",
+            ],
+        )
+        self.assertIn(
+            "Do not include cardinalities or placeholders in actual conventions",
+            " ".join(opt_in.split()),
+        )
+        self.assertNotRegex(
+            without_code_fences(opt_in), r"(?m)^#+ .+ \(0\.\.[1n]\)$"
+        )
+
+    def test_selfcare_has_ordered_global_maintenance_procedure(self):
+        opt_in = (FOUNDATION.parent / "opt-ins/SELFCARE.md").read_text()
+        procedure = opt_in.split("# Procedure\n", 1)[1].split("# Reference\n", 1)[0]
+        self.assertEqual(
+            re.findall(r"^## (.+)$", procedure, re.MULTILINE),
+            [
+                "Step 1 — Plan and approve",
+                "Step 2 — Verify quiescence",
+                "Step 3 — Acquire the maintenance marker",
+                "Step 4 — Broadcast maintenance start",
+                "Step 5 — Perform maintenance",
+                "Step 6 — Validate changes",
+                "Step 7 — Release the maintenance marker",
+                "Step 8 — Broadcast maintenance completion",
+                "Failure and recovery",
+            ],
+        )
+        rules = " ".join(procedure.split())
+        for rule in (
+            "Recheck quiescence immediately after acquiring it",
+            "must return after the start broadcast and before any maintenance edits",
+            "Keep the marker in place across calls",
+            "Do not repeat the opening broadcast",
+            "In a separate closing tool call",
+            "After verified marker release",
+            "not a notification for individual actions",
+            "send one red concluding broadcast instead of the green one",
+        ):
+            with self.subTest(rule=rule):
+                self.assertIn(rule, rules)
 
     def test_subagents_opt_in_preserves_parent_scope(self):
         reference = "opt-ins/SUBAGENTS.md"

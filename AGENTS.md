@@ -46,61 +46,20 @@ This root AGENTS.md is authoritative for maintenance of few-chat2agent.
 
 # Maintaining the active orchestrator
 
-- Never invoke the active orchestrator to modify, delegate or track its own
-  update. Its checkout contains operational data and is not an admissible
-  coding-agent target. Do not bypass this protection.
-- Prefer a separate temporary development copy containing only source,
-  conventions, specifications and tests; exclude private configuration, data,
-  credentials, installed environments and Git metadata. Qualify changes there
-  without affecting users. Integration into the active checkout is a separate,
-  explicitly authorized step.
-- Direct Remote Desktop Commander maintenance of the active checkout is an
-  exception requiring the human's explicit confirmation of the planned scope.
-  Verify the canonical target and quiescence of affected work before touching
-  it. Do not use the orchestrator itself for this maintenance, including task
-  notifications. Preserve live state, reservations, configuration, permissions,
-  and the identity of any directory holding a live coordination lease. Do not
-  restart or stop services without separate authorization.
-- For a confirmed maintenance window that could affect running tasks or
-  invalidate loaded collaboration instructions, send exactly one worker-terminal
-  broadcast at the start of the entire operation and one at its conclusion,
-  not for individual actions, files, checks or read-only work. Use the existing
-  OS broadcast facility (plain `wall` on the dedicated worker), not the active
-  orchestrator. Broadcast to all reachable logged-in terminals on the worker,
-  including SSH pseudoterminals and local TTY consoles. A message printed only
-  in the remote command output or chatbot conversation is not a broadcast.
-  Respect terminal permissions; do not use sudo or modify terminal settings.
-  Use these messages on start and successful completion:
-
-  Start (amber when supported):
-
-  ```text
-         \  |  /                                     __
-      ---  !!!  ---                 /\_/\           /  \
-         .-----.      \ \ \ \ \    ( o.o )         /    |
-        /       \     ~ ~ ~ ~ ~    /   \__________/    /
-       |         |    / / / / /   |                   /
-       |  90 dB  |                |                  /
-     __|_________|__              |   __________    /
-    |_______________|             |__|          |__|
-
-         MAINTENANCE IN PROGRESS
-
-    few-chat2agent is currently being reworked.
-
-    START NEW TASKS AT YOUR OWN RISK.
-  ```
-
-  Completion (green when supported):
-
-  `✅ few-chat2agent work has been completed. Refresh instructions to proceed.`
-
-  Keep coloring restrained and reset the terminal style after the message.
-  Use plain text with the emoji when the broadcast facility cannot safely
-  preserve ANSI colors; never print raw escape sequences as visible text.
-  If maintenance fails or remains incomplete, use a red failure marker (❌)
-  and report that instead of announcing successful completion. Report when broadcasting is unavailable. Never treat
-  a broadcast as a lock, proof of quiescence or permission to interrupt users.
+- The active orchestrator checkout contains operational data and is not an
+  admissible coding-agent target. Never delegate writes to it or bypass this
+  protection.
+- Delegated maintenance may operate only on a separate development copy
+  containing source, public project documentation, specifications and tests;
+  exclude private configuration, data, credentials, installed environments
+  and Git metadata. In a delegated maintenance task, `convention/`,
+  `AGENTS.md` and `README.md` are read-only, including through nested handoffs.
+  Report required changes to these paths rather than performing them.
+  Integration into the active checkout is a separate, explicitly authorized
+  step; never deploy or integrate changes from a delegated task.
+- Direct and delegated chatbot maintenance are governed by
+  `convention/opt-ins/SELFCARE.md`. Do not stop or restart services without
+  separate authorization.
 
 # Documentation
 
