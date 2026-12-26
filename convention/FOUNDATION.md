@@ -58,10 +58,10 @@ These instructions do not define API roles or native skills.
 
 ### SELFCARE launch gate
 
-- Immediately before any ChatGPT-initiated coding-agent launch or resume, including direct and batch work, inspect `data/SELFCARE` in the verified canonical few-chat2agent checkout.
-- If a valid marker belongs to the current Linux boot, do not launch or resume; report maintenance in progress and wait for the human to retry.
-- Compare its recorded boot ID to `/proc/sys/kernel/random/boot_id`; a marker from a previous boot is inactive.
-- If the marker is malformed, unreadable, or its boot identity cannot be verified, report the uncertainty and do not launch.
+- Immediately before any ChatGPT-initiated coding-agent launch or resume, including direct and batch work, run `python3 -I -B convention/opt-ins/selfcare.py status` in the verified canonical few-chat2agent checkout. This reads `data/SELFCARE` without changing it.
+- READY (0): proceed normally. An absent marker or a marker from a previous boot is inactive.
+- WARNING (0): report the anomaly and proceed without additional confirmation. Apply the same rule if the probe itself fails.
+- BLOCKED (1): only a confirmed current-boot marker blocks launch or resume. Report maintenance and wait for the human to retry.
 - Never remove another conversation's current-boot marker.
 - Authorized direct maintenance under SELFCARE is exempt; read-only operations and cancellation remain available.
 - This is a cooperative conversation rule, not a runtime admission lock: it does not stop work already launched or bypass the ordinary task approval gate.

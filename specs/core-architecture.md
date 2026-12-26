@@ -366,8 +366,9 @@ because a project lacks Git. For restricted write scopes requiring this behavior
 to preserve metadata and prevent discovery, the product requires it and rejects an
 incompatible configuration with a documented diagnostic (no silent addition). This
 flag does not prohibit Git. `workflow.git` is a conversation work convention, false
-by default: prohibit Git operations in task instructions and apply read-only
-conversation commands without Git. True permits Git operations only within scope
+by default. When false, explicitly prohibit Git in delegated task instructions.
+ChatGPT may inspect authorized repositories read-only in either mode, subject
+to stricter session and project restrictions. True permits Git only within scope
 and with necessary human approvals; never automatically triggers commit, push,
 branch change or publishing and does not relax reservations, restricted scopes or
 worker safety. Resource identity checks needed for safety are distinct and must not

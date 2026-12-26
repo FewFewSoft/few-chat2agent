@@ -187,7 +187,8 @@ caller's directory. It loads NVM when present, passes instructions through
 stdin, uses configured Codex permissions and explicit user arguments, without
 automatically adding a Git-related preference based on repository discovery.
 Restricted write scopes require the configured `--skip-git-repo-check` flag.
-The effective workflow Git policy is applied to task instructions; explicit
+Apply `workflow.git` to delegated tasks. When false, explicitly prohibit Git.
+ChatGPT retains read-only inspection in either mode. Explicit
 more restrictive session rules take precedence. Once a task starts, the supervisor
 attempts END and prints `FEW_CHAT2AGENT_EXIT_CODE=N`. It forwards HUP, INT,
 and TERM to the Codex process group, allows a short grace period before

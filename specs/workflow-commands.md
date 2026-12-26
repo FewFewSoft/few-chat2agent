@@ -13,8 +13,8 @@ actions. Native Codex rules belong to the execution account configuration.
 See the official [native Codex rules reference](https://learn.chatgpt.com/docs/agent-configuration/rules).
 
 - `!help` lists commands. `!status [short|full]`, `!commit` and `!todo`
-  remain read-only and execute in the requested order. Internal Git safeguards
-  remain applicable. Git actions requiring separate authorization still require it.
+  remain read-only and execute in the requested order. ChatGPT may inspect Git read-only
+  regardless of `workflow.git`, subject to stricter project and session rules. Git actions requiring separate authorization still require it.
   Without Git history, use available evidence and report limitations.
 - `!commit` summarizes changes actually made or delegated in the current
   conversation and project since the last successful suggestion, or since the

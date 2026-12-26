@@ -85,6 +85,17 @@ class CommandsDocumentationTests(unittest.TestCase):
                 else:
                     self.assertNotIn("\n# Commands\n", document)
 
+    def test_git_inspection_and_delegation_are_distinct(self):
+        rules = " ".join(FOUNDATION.read_text().split())
+        for rule in (
+            "ChatGPT may inspect Git read-only",
+            "regardless of `workflow.git`",
+            "When false, explicitly prohibit Git in each handoff",
+            "Stricter session and project restrictions prevail",
+            "Scoped tasks skip Git operations and discovery",
+        ):
+            self.assertIn(rule, rules)
+
     def test_cleanup_requires_explicit_deletion_approval(self):
         foundation = FOUNDATION.read_text()
         section = foundation.split("## !cleanup\n", 1)[1].split("## !lint", 1)[0]
@@ -286,6 +297,9 @@ class CommandsDocumentationTests(unittest.TestCase):
         for rule in (
             "Immediately before any ChatGPT-initiated coding-agent launch or resume",
             "`data/SELFCARE`",
+            "python3 -I -B convention/opt-ins/selfcare.py status",
+            "WARNING (0): report the anomaly and proceed without additional confirmation",
+            "BLOCKED (1): only a confirmed current-boot marker",
             "a marker from a previous boot is inactive",
             "Authorized direct maintenance under SELFCARE is exempt",
             "read-only operations and cancellation remain available",
@@ -299,7 +313,7 @@ class CommandsDocumentationTests(unittest.TestCase):
             "inactive by default",
             "not authorization to edit",
             "normal GO or `!go`",
-            "do not require a second confirmation",
+            "Do not require a second confirmation",
             "Do not launch a coding agent against the active checkout",
             "expected benefit",
             "Delegated work is allowed only on a separate development copy",
@@ -309,30 +323,11 @@ class CommandsDocumentationTests(unittest.TestCase):
             "Direct chatbot maintenance may change these paths when explicitly approved",
             "separate explicitly approved direct maintenance operation",
             "checking quiescence",
-            "Create the marker atomically with exclusive creation",
-            "`owner=<conversation ID>`",
-            "`started_at=<UTC ISO-8601 timestamp>`",
-            "`boot_id=<current /proc/sys/kernel/random/boot_id>`",
-            "timestamp is for diagnostics",
-            "project path alone grants no exemption",
+            "convention/opt-ins/selfcare.py begin",
+            "Run `check` before edits",
+            "`fail --no-edits`",
             "marker from a previous boot is stale",
-            "Remove only the marker owned by the current conversation",
-            "Do not clear an active marker merely because it is old",
             "not a kernel lock or proof of quiescence",
-            "direct terminal writes from Remote Desktop Commander",
-            "`/dev/pts/N` pseudoterminals and `/dev/ttyN` consoles",
-            "character devices owned by the current worker user",
-            "O_NONBLOCK | O_NOCTTY | O_NOFOLLOW",
-            "with `fstat` before writing",
-            "do not issue manual task notifications or use `wall`",
-            "device permissions or pre-login banners",
-            "✅ few-chat2agent maintenance completed.",
-            "=== COPY THIS PROMPT INTO YOUR ACTIVE CONVERSATIONS ===",
-            '<absolute checkout>/convention/FOUNDATION.md',
-            "refresh the currently active opt-ins",
-            "verified canonical checkout path",
-            "one logical line",
-            "same bold cyan heading as the SSH login reminder",
             "Convention maintenance",
             "`# Commands` section",
             "one `## !command` heading",
@@ -351,7 +346,7 @@ class CommandsDocumentationTests(unittest.TestCase):
             " ".join(agents.split()),
         )
         self.assertNotIn("MAINTENANCE IN PROGRESS", agents)
-        self.assertIn("MAINTENANCE IN PROGRESS", opt_in)
+        self.assertTrue((ROOT / "convention/opt-ins/selfcare.py").is_file())
         self.assertNotRegex(
             without_code_fences((FOUNDATION.parent / reference).read_text()),
             r"(?m)^## !",
@@ -402,7 +397,7 @@ class CommandsDocumentationTests(unittest.TestCase):
         )
         rules = " ".join(procedure.split())
         for rule in (
-            "Recheck quiescence immediately after acquiring it",
+            "rechecks quiescence",
             "must return after the start broadcast and before any maintenance edits",
             "Keep the marker in place across calls",
             "Do not repeat the opening broadcast",
