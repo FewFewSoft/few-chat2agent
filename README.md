@@ -16,7 +16,7 @@ Discuss your project with ChatGPT, then let it orchestrate Codex through
 ## Features
 
 - Chatbot-driven coding agent orchestration.
-- Asynchronous task notifications.
+- Interactive task monitoring and optional asynchronous notifications.
 - Persistent worker setup.
 - Optional collaboration workflows.
 
@@ -95,6 +95,14 @@ Use your distribution's system Python 3 with `pidfd` support: some alternative b
 
 You can then discuss your project and ask ChatGPT to coordinate implementation
 with Codex.
+
+## Task monitoring
+
+Run `few-chat2agent monitor` in your SSH terminal to see active tasks,
+recent completions, and available Codex quota information. Visual broadcasts
+and terminal bells are optional.
+
+![Task monitor showing Codex quotas, active work, and recent completions](assets/monitor.webp)
 
 ## Configuration
 
