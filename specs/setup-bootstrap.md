@@ -111,7 +111,7 @@
    tmux session, holds a nonblocking lock on the checkout's convention directory,
    prints the same reminder as `--show`, and replaces the launcher with the
    foreground executable from the local npm installation, prepared with `few-chat2agent bridge --update` while stopped. The lock applies to one checkout. Coordinate
-   starts across checkouts and with the service. See [one-shot startup](../docs/one-shot-startup.md).
+   starts across checkouts and with the service.
 
 4. **Connect ChatGPT.** In the ChatGPT web app, configure the **Remote Desktop
    Commander plugin** using the bridge's connection information and the plugin's
