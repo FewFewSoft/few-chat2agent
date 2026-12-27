@@ -16,8 +16,8 @@ def deliver(
     reminder=(),
     inspect_command="",
     *,
-    bell=True,
-    broadcast=True,
+    bell=False,
+    broadcast=False,
 ):
     if (runtime := runtime_context.bind()) is not None:
         runtime.check()

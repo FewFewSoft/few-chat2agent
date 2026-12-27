@@ -138,7 +138,7 @@ class RemoteControlCatalogTests(unittest.TestCase):
         ):
             remote_control.show_reminder()
         self.assertIn(
-            "Catalog\n\n✅ Remote Desktop Commander\n🤖 0 active tasks\n\n=== COPY THIS PROMPT INTO CHATGPT ===",
+            "Catalog\n\n✅ Remote Desktop Commander\n🤖 0 active tasks\n\n📊 Monitor tasks: few-chat2agent monitor\n\n=== COPY THIS PROMPT INTO CHATGPT ===",
             output.getvalue(),
         )
 

@@ -181,6 +181,7 @@ if module == 'few_chat2agent.system.agent_ancestry' or 'remote-control' in argv:
         self.assertIn(f'Read "{prompt}"', result.stderr)
         self.assertTrue(prompt.is_file())
         self.assertIn(f"Few chat to agent · {self.version}", result.stderr)
+        self.assertIn("📊 Monitor tasks: few-chat2agent monitor", result.stderr)
         self.assertNotIn("\x1b[", result.stderr)
         self.assertFalse(self.state.exists())
 

@@ -51,11 +51,11 @@
   },
   "notifications": {
     // all = every task; final = standalone/inline and overall batch; none = silent.
-    "bell": "final",
+    "bell": "none",
     "broadcast": {
       // Copy visual notices to all accessible same-user terminals.
       // Bell delivery and command output are independent.
-      "enabled": true,
+      "enabled": false,
       "show_full_prompt": true,
       // Display quota reminders; quota collection for the monitor is independent.
       "show_quota": true

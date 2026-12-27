@@ -43,7 +43,7 @@ by default. This is a conversational policy, not a change to the CLI or runtime
 notifications for managed tasks.
 
 Manual notices use `Manual`. START writes its notice to stderr and only the token
-to stdout; END writes a plain notice to stdout. Sanitized, bounded notices also
+to stdout; END writes a plain notice to stdout. When visual broadcasts are enabled, sanitized, bounded notices also
 go to same-user PTYs with owner checks, no symlink following, color and a
 configurable completion bell (ASCII BEL, \a).
 
@@ -51,10 +51,10 @@ configurable completion bell (ASCII BEL, \a).
 of visible notices:
 
 - `all`: standalone, inline/manual and individual batch task completions.
-- `final` (default when absent): standalone and inline/manual completions, plus
+- `final`: standalone and inline/manual completions, plus
   one bell when the batch scheduler returns, including a failed or cancelled
   run. Individual batch task completions do not ring.
-- `none`: no completion bells.
+- `none` (default when absent): no completion bells.
 
 START, WAIT, RESUME and unconfirmed-termination UNKNOWN task notices remain
 silent. Batch status,
@@ -63,10 +63,12 @@ completion is a bare BEL on the same terminal channel, not an extra task
 notice or a change to the registry, result or exit status. The selected policy
 is frozen with the batch settings.
 
-`notifications.broadcast.enabled` (boolean, default true) controls the visual copy
+`notifications.broadcast.enabled` (boolean, default false) controls the visual copy
 to same-user terminals. When false, command output and registry transitions
 remain unchanged, and the configured bell is still sent as a bare BEL when
 applicable. The batch freezes this setting at launch as well.
+The task monitor is the default observation channel. Broadcasts and bells
+are independent opt-ins; command feedback and quota collection remain active.
 Keep tokens to finish tasks across remote sessions. Duplicate/unknown END returns
 3 without removing another task; invalid input or registry failures return 2.
 Failed state writes preserve tasks for retry. Same-user processes are trusted.

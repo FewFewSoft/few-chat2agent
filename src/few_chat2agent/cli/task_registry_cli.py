@@ -23,7 +23,7 @@ from few_chat2agent.system.bundle import public_command
 
 
 def cli_notify(
-    message, phase, code, *, token=None, bell=True, broadcast=True, **details
+    message, phase, code, *, token=None, bell=False, broadcast=False, **details
 ):
     deliver(
         message,

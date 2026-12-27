@@ -325,9 +325,9 @@ settings or values. One configuration file. Options are structured:
     "live_inspect": true
   },
   "notifications": {
-    "bell": "final",
+    "bell": "none",
     "broadcast": {
-      "enabled": true,
+      "enabled": false,
       "show_full_prompt": true,
       "show_quota": true
     }

@@ -16,7 +16,9 @@ class ConfigurationTests(unittest.TestCase):
 
     def test_completion_bell_settings(self):
         default = config.Settings().notifications
-        self.assertEqual(default.bell, "final")
+        self.assertEqual(default.bell, "none")
+        self.assertFalse(default.rings_for_task())
+        self.assertFalse(default.rings_for_task(in_batch=True))
         for mode, standalone, batch_task in (
             ("all", True, True),
             ("final", True, False),
@@ -45,8 +47,8 @@ class ConfigurationTests(unittest.TestCase):
                     }
                 )
 
-    def test_broadcast_is_a_boolean_defaulting_to_true(self):
-        self.assertTrue(config.Settings().notifications.broadcast.enabled)
+    def test_broadcast_is_a_boolean_defaulting_to_false(self):
+        self.assertFalse(config.Settings().notifications.broadcast.enabled)
         for value in (False, True):
             settings = config.validate(
                 {"type": "few-chat2agent.config", "version": 2,

@@ -332,7 +332,11 @@ def _run_attempts(
             phase,
             code,
             sys.stdout,
-            broadcast=settings.notifications.broadcast.enabled if settings is not None else True,
+            broadcast=(
+                settings.notifications.broadcast.enabled
+                if settings is not None
+                else handoff_config.BroadcastSettings().enabled
+            ),
         )
 
     try:

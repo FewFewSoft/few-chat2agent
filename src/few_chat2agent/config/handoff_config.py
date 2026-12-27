@@ -44,9 +44,9 @@ DEFAULTS = {
         "live_inspect": True,
     },
     "notifications": {
-        "bell": "final",
+        "bell": "none",
         "broadcast": {
-            "enabled": True,
+            "enabled": False,
             "show_full_prompt": True,
             "show_quota": True,
         },
@@ -82,14 +82,14 @@ class OrchestrationSettings:
 
 @dataclass(frozen=True)
 class BroadcastSettings:
-    enabled: bool = True
+    enabled: bool = DEFAULTS["notifications"]["broadcast"]["enabled"]
     show_full_prompt: bool = True
     show_quota: bool = True
 
 
 @dataclass(frozen=True)
 class NotificationSettings:
-    bell: str = "final"
+    bell: str = DEFAULTS["notifications"]["bell"]
     broadcast: BroadcastSettings = BroadcastSettings()
 
     def rings_for_task(self, *, in_batch: bool = False) -> bool:

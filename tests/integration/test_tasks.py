@@ -2333,7 +2333,10 @@ class TaskTests(unittest.TestCase):
         entry = Path(os.ttyname(slave)).name
         output = io.StringIO()
         with patch.object(module.os, "listdir", return_value=[entry]):
-            module.deliver("🤖 0 ✅ END Codex [p] duration: 2s", "END", 0, output)
+            module.deliver(
+                "🤖 0 ✅ END Codex [p] duration: 2s", "END", 0, output,
+                bell=True, broadcast=True,
+            )
         self.assertNotIn("\x1b", output.getvalue())
         payload = os.read(master, 4096)
         self.assertIn(b"\a", payload)
@@ -2343,14 +2346,14 @@ class TaskTests(unittest.TestCase):
             patch.object(module.os, "getuid", return_value=-1),
             patch.object(module.os, "open") as opened,
         ):
-            module.deliver("notice", "START", 0, output)
+            module.deliver("notice", "START", 0, output, broadcast=True)
             opened.assert_not_called()
         real_open = os.open
         with (
             patch.object(module.os, "listdir", return_value=[entry]),
             patch.object(module.os, "open", wraps=real_open) as opened,
         ):
-            module.deliver("start notice", "START", 0, output)
+            module.deliver("start notice", "START", 0, output, broadcast=True)
             flags = opened.call_args.args[1]
             self.assertTrue(flags & os.O_NOFOLLOW)
             self.assertTrue(flags & os.O_NONBLOCK)
@@ -2361,7 +2364,9 @@ class TaskTests(unittest.TestCase):
             patch.object(module.os, "listdir", return_value=[entry]),
             patch.object(module.os, "write") as write,
         ):
-            module.deliver("start notice", "START", 0, output, "raw\n\\prompt")
+            module.deliver(
+                "start notice", "START", 0, output, "raw\n\\prompt", broadcast=True
+            )
             write.assert_called_once()
             self.assertEqual(
                 write.call_args.args[1],
@@ -2376,7 +2381,7 @@ class TaskTests(unittest.TestCase):
             patch.object(module.os, "fstat", return_value=wrong_owner),
             patch.object(module.os, "write") as write,
         ):
-            module.deliver("end notice", "END", 1, output)
+            module.deliver("end notice", "END", 1, output, bell=True, broadcast=True)
             write.assert_not_called()
 
 

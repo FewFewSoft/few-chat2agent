@@ -153,6 +153,7 @@ def show_reminder():
     except OSError:
         pass
     print(
+        f"\n📊 Monitor tasks: {accent}few-chat2agent monitor{reset}\n"
         f"\n{accent}=== COPY THIS PROMPT INTO CHATGPT ==={reset}\n\n"
         f"{initialization_prompt()}\n",
         file=sys.stderr,

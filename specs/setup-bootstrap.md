@@ -201,6 +201,11 @@ troubleshooting in startup documents. Put direct write-scope guidance in
 FOUNDATION, and other necessary operational mechanics in opt-ins
 or technical contracts rather than user documentation. No new docs file.
 
+## SSH banner
+
+After the active-task summary, always show `📊 Monitor tasks: few-chat2agent monitor`
+before the initialization prompt, regardless of notification preferences.
+
 ## Model catalog in the SSH banner
 
 See [the model catalog contract](integration-models.md) for the nonblocking model warning and local catalog import.

@@ -158,7 +158,9 @@ class WarningTests(unittest.TestCase):
                 patch.object(terminal.os, "close"),
                 patch.object(terminal.os, "write") as write,
             ):
-                terminal.deliver("fixture", phase, code, io.StringIO())
+                terminal.deliver(
+                    "fixture", phase, code, io.StringIO(), bell=True, broadcast=True
+                )
                 self.assertIn(f"\a\x1b[1;{color}m".encode(), write.call_args.args[1])
 
     def test_completion_bell_can_be_disabled_without_losing_notice(self):
@@ -170,7 +172,7 @@ class WarningTests(unittest.TestCase):
                     patch.object(terminal, "write_terminals") as write,
                 ):
                     output = io.StringIO()
-                    terminal.deliver("fixture", phase, 0, output, bell=bell)
+                    terminal.deliver("fixture", phase, 0, output, bell=bell, broadcast=True)
                     self.assertIn("fixture", output.getvalue())
                     payload = write.call_args.args[0]
                     self.assertIn(b"fixture", payload)
@@ -178,6 +180,18 @@ class WarningTests(unittest.TestCase):
                         b"\a" in payload,
                         bell and phase in ("END", "WARNING", "ERROR"),
                     )
+
+    def test_terminal_delivery_is_silent_by_default(self):
+        for phase in ("START", "WAIT", "RESUME", "UNKNOWN", "END", "WARNING", "ERROR"):
+            with (
+                self.subTest(phase=phase),
+                patch.object(terminal.runtime_context, "bind", return_value=None),
+                patch.object(terminal, "write_terminals") as write,
+            ):
+                output = io.StringIO()
+                terminal.deliver("fixture", phase, 0, output)
+                self.assertIn("fixture", output.getvalue())
+                write.assert_not_called()
 
     def test_broadcast_disabled_keeps_stdout_and_independent_bell(self):
         for phase in ("START", "WAIT", "RESUME", "UNKNOWN", "END", "WARNING", "ERROR"):
