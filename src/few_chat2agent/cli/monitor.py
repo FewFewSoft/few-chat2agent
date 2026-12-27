@@ -198,15 +198,7 @@ class TerminalTitle:
 
 
 def lines(snapshot, now):
-    inline = (
-        "unavailable" if snapshot.inline_working is None
-        else "working" if snapshot.inline_working else "idle"
-    )
-    inline_tone = (
-        "warning" if snapshot.inline_working is None
-        else "active" if snapshot.inline_working else "muted"
-    )
-    rows = [Line(f"ChatGPT  {'●' if snapshot.inline_working else '○'} {inline.title()}", inline_tone), Line("")]
+    rows = [Line("")]
     if snapshot.quota:
         rows.append(Line("CODEX USAGE", "heading"))
         rows.extend(Line(line) for line in snapshot.quota)

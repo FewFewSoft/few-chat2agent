@@ -44,7 +44,7 @@ focus loss from startup or absent reports, or use legacy update times as
 completion evidence. No notification state is persisted or sent to the
 engine. Terminals without reporting continue to show the ordinary title.
 When a verified quota snapshot is available, show a cyan CODEX USAGE section
-under the ChatGPT state and before active work. Use the same quota formatting,
+before active work. Use the same quota formatting,
 window labels, remaining percentages, reset countdowns and freshness labels
 as broadcast reminders, adding the local timestamp of the actual metrics
 snapshot to the Usage snapshot line. Unlike broadcasts, retain the last known
@@ -59,9 +59,9 @@ Display active work and recent completions, each combining standalone tasks
 status colors where supported, with a monochrome fallback. Display real local
 completion date and time when available, with a relative age (e.g. `2m 15s ago`)
 refreshed each second for both standalone tasks and batches. Preserve task
-execution durations; never derive an age from an unverified completion time. Manual/inline activity reports ChatGPT working when a retained
-unfinished manual record exists, otherwise idle, or unavailable on read
-failure. Do not infer the conversation's inline notification setting.
+execution durations; never derive an age from an unverified completion time.
+Show manual/inline work only as individual task rows. Do not infer global
+ChatGPT activity, idleness or the conversation's inline notification setting.
 
 The registry retains confirmed completions (including standalone/manual) with
 finish time, technical exit code and presentation outcome for 24 hours.

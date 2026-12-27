@@ -41,7 +41,6 @@ class BatchView:
 class Snapshot:
     tasks: tuple[TaskView, ...]
     batches: tuple[BatchView, ...]
-    inline_working: bool | None
     errors: tuple[str, ...]
     quota: tuple[str, ...] = ()
 
@@ -68,11 +67,10 @@ def task_views(now):
         with task_registry.locked_registry(write=False) as (_, tasks):
             return project_tasks(tasks.values(), now)
     except FileNotFoundError:
-        return (), False
+        return ()
 
 
 def project_tasks(tasks, now):
-    active_inline = False
     views = []
     for task in tasks:
         if not task_registry.retained(task):
@@ -80,8 +78,6 @@ def project_tasks(tasks, now):
         finished = task.get("finished")
         if finished is not None and now - finished >= task_registry.TTL:
             continue
-        if task["mode"] == "Manual" and finished is None:
-            active_inline = True
         if task.get("batch_id"):
             # Batch state supplies the individual tasks and aggregate outcome.
             continue
@@ -102,7 +98,7 @@ def project_tasks(tasks, now):
         )
     return tuple(sorted(views, key=lambda row: (
         row.finished is not None, -(row.finished or row.started)
-    ))), active_inline
+    )))
 
 
 def lock_identities():
@@ -224,9 +220,9 @@ def snapshot():
     now = time.time()
     errors = []
     try:
-        tasks, inline = task_views(now)
+        tasks = task_views(now)
     except (OSError, ValueError, KeyError, TypeError):
-        tasks, inline = (), None
+        tasks = ()
         errors.append("Task registry unavailable")
     try:
         batches, batch_errors = batch_views(now)
@@ -234,4 +230,4 @@ def snapshot():
     except (OSError, ValueError, KeyError, TypeError):
         batches = ()
         errors.append("Batch state unavailable")
-    return Snapshot(tasks, batches, inline, tuple(errors), quota_view(now))
+    return Snapshot(tasks, batches, tuple(errors), quota_view(now))
