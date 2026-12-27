@@ -14,6 +14,109 @@ class ConfigurationTests(unittest.TestCase):
         self.assertEqual(settings.orchestration.host_max_parallel, 8)
         self.assertEqual(settings.codex.model, "gpt-6.2-sol")
 
+    def test_completion_bell_settings(self):
+        default = config.Settings().notifications
+        self.assertEqual(default.bell, "final")
+        for mode, standalone, batch_task in (
+            ("all", True, True),
+            ("final", True, False),
+            ("none", False, False),
+        ):
+            with self.subTest(mode=mode):
+                settings = config.validate(
+                    {
+                        "type": "few-chat2agent.config",
+                        "version": 1,
+                        "notifications": {"bell": mode},
+                    }
+                )
+                self.assertEqual(settings.notifications.bell, mode)
+                self.assertEqual(settings.notifications.rings_for_task(), standalone)
+                self.assertEqual(
+                    settings.notifications.rings_for_task(in_batch=True), batch_task
+                )
+        for mode in ("ALL", "batch", "", None, True, 1, []):
+            with self.subTest(mode=mode), self.assertRaises(ValueError):
+                config.validate(
+                    {
+                        "type": "few-chat2agent.config",
+                        "version": 1,
+                        "notifications": {"bell": mode},
+                    }
+                )
+
+    def test_broadcast_is_a_boolean_defaulting_to_true(self):
+        self.assertTrue(config.Settings().notifications.broadcast)
+        for value in (False, True):
+            settings = config.validate(
+                {"type": "few-chat2agent.config", "version": 1,
+                 "notifications": {"broadcast": value}}
+            )
+            self.assertIs(settings.notifications.broadcast, value)
+        for value in (0, "false", None):
+            with self.assertRaises(ValueError):
+                config.validate(
+                    {"type": "few-chat2agent.config", "version": 1,
+                     "notifications": {"broadcast": value}}
+                )
+
+    def test_unpublished_completion_bell_key_is_rejected(self):
+        with self.assertRaises(ValueError):
+            config.validate(
+                {
+                    "type": "few-chat2agent.config",
+                    "version": 1,
+                    "notifications": {"completion_bell": "batch"},
+                }
+            )
+
+    def test_batch_snapshot_allows_only_missing_presentation_settings(self):
+        from copy import deepcopy
+
+        from few_chat2agent.orchestration.batch import manifest
+
+        directory = Path("/fixture/batch")
+        project = "/fixture/project"
+        task = dict(
+            id="a", project=project, prompt="work", depends_on=[],
+            repositories_ro=[], repositories_rw=[],
+        )
+        state = dict(
+            type="few-chat2agent.batch-state",
+            version=2,
+            batch_id=directory.name,
+            manifest=dict(
+                type="few-chat2agent.batch-manifest",
+                version=2, max_parallel=1, tasks=[task],
+            ),
+            settings=config.serialize(config.Settings()),
+            resources={
+                "a": dict(
+                    type="few-chat2agent.resource-snapshot",
+                    version=1,
+                    roots={project: dict(mode="rw", identity=[[1, 3], [1, 2], [1, 1]])},
+                    bindings={},
+                )
+            },
+            recovery=dict(
+                type="few-chat2agent.batch-recovery-settings",
+                version=1, host_cap=8, capture_metadata=True, model_explicit=[],
+            ),
+        )
+        with self.assertRaisesRegex(ValueError, "Unsupported batch manifest version 1"):
+            manifest.require_version(dict(state["manifest"], version=1), "manifest")
+        with self.assertRaisesRegex(ValueError, "Unsupported batch state version 1"):
+            manifest.validate_state(directory, dict(state, version=1))
+        old = deepcopy(state)
+        del old["settings"]["notifications"]["bell"]
+        del old["settings"]["notifications"]["broadcast"]
+        self.assertEqual(manifest.validate_state(directory, old), state)
+        self.assertNotIn("bell", old["settings"]["notifications"])
+        self.assertNotIn("broadcast", old["settings"]["notifications"])
+        del old["settings"]["notifications"]["limit_reminder"]
+        with self.assertRaisesRegex(ValueError, "Incomplete frozen settings"):
+            manifest.validate_state(directory, old)
+
     def test_comments_and_strings(self):
         settings = config.parse("""{
             // Single line
@@ -99,7 +202,7 @@ class ConfigurationTests(unittest.TestCase):
         for fields in (
             {"version": 1},
             {"type": "few-chat2agent.config"},
-            {"type": "few-chat2agent.batch-state", "version": 1},
+            {"type": "few-chat2agent.batch-state", "version": 2},
             {"type": "few-chat2agent.config", "version": True},
             {"type": "few-chat2agent.config", "version": 2},
         ):

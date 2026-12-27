@@ -132,13 +132,13 @@ class RemoteControlCatalogTests(unittest.TestCase):
                 subprocess,
                 "run",
                 side_effect=lambda *args, **kwargs: print(
-                    "🤖 0 active tasks (2 stale)", file=kwargs["stdout"]
+                    "🤖 0 active tasks", file=kwargs["stdout"]
                 ),
             ),
         ):
             remote_control.show_reminder()
         self.assertIn(
-            "Catalog\n\n✅ Remote Desktop Commander\n🤖 0 active tasks (2 stale)\n\n=== COPY THIS PROMPT INTO CHATGPT ===",
+            "Catalog\n\n✅ Remote Desktop Commander\n🤖 0 active tasks\n\n=== COPY THIS PROMPT INTO CHATGPT ===",
             output.getvalue(),
         )
 

@@ -14,7 +14,10 @@ from pathlib import Path
 
 from few_chat2agent.config import handoff_config
 from few_chat2agent.coordination import emergency_abort, project_lock
-from few_chat2agent.orchestration.batch.manifest import union_resources
+from few_chat2agent.orchestration.batch.manifest import (
+    BATCH_FORMAT_VERSION,
+    union_resources,
+)
 from few_chat2agent.orchestration.tasks import run_codex
 from few_chat2agent.persistence.batch_state import Attempt
 from few_chat2agent.persistence.json_records import (
@@ -152,7 +155,7 @@ def task_row(directory, state, rank, *, live=False, attempt=None):
             row["status"] = (
                 result.functional["outcome"].lower()
                 if result.functional and not result.capture_failed
-                else "unknown"
+                else "failed"
             )
     if row["status"] != "pending":
         row["attempt_id"] = attempt.attempt_id
@@ -166,16 +169,18 @@ def task_row(directory, state, rank, *, live=False, attempt=None):
                     row["provisional_session_id"] = provisional
         except (OSError, ValueError):
             session = None
+            row["status"] = "unknown"
         if session:
             row["session_id"] = session
         if result is not None and result.functional is not None:
-            row["functional_source"] = "self_reported"
-            if not session:
-                row["status"] = "unknown"
+            if session:
+                row["functional_source"] = "self_reported"
+            elif row["status"] != "unknown":
+                row["status"] = "failed"
     row["functional_outcome"] = (
         row["status"].upper()
-        if row["status"] not in ("pending", "running")
-        else "UNKNOWN"
+        if row["status"] not in ("pending", "running", "unknown")
+        else None
     )
     return row
 
@@ -196,7 +201,7 @@ def check_dependencies(row, by_id):
         and row["status"] != "running"
         and any(dep["status"] not in ("succeeded", "warning") for dep in dependencies)
     ):
-        row.update(status="unknown", functional_outcome="UNKNOWN")
+        row.update(status="unknown", functional_outcome=None)
         row.pop("result", None)
 
 
@@ -222,7 +227,7 @@ def rows_for(directory, state, *, verify_dependencies=False, live=False):
                 for previous, attempt in zip(history, history[1:]):
                     verify_recovery_record(directory, state, rank, attempt, previous)
             except (OSError, ValueError):
-                row.update(status="unknown", functional_outcome="UNKNOWN")
+                row.update(status="unknown", functional_outcome=None)
                 row.pop("result", None)
         rows.append(row)
     return dependency_rows(rows) if verify_dependencies else rows
@@ -239,7 +244,7 @@ def collect_ready(graph, rows, ranks, by_id, ready):
                 graph.done(name)
 
 
-def show_status(directory, state):
+def status_report(directory, state):
     rows = rows_for(directory, state, verify_dependencies=True, live=True)
     aborted = emergency_abort.batch_abort_requested(directory)
     if aborted:
@@ -250,8 +255,8 @@ def show_status(directory, state):
     status = next(
         value
         for value in (
-            "unknown",
             "running",
+            "unknown",
             "pending",
             "aborted",
             "failed",
@@ -267,22 +272,23 @@ def show_status(directory, state):
         status = "aborted"
     report = dict(
         type="few-chat2agent.batch-status",
-        version=1,
+        version=BATCH_FORMAT_VERSION,
         batch_id=state["batch_id"],
         status=status,
         tasks=rows,
     )
     if aborted:
         report["cancellation_requested"] = True
-    print(json.dumps(report))
+    return report
+
+
+def show_status(directory, state):
+    print(json.dumps(status_report(directory, state)))
     return 0
 
 
 def uncertain(row):
-    return row["status"] == "unknown" and row.get("result", {}).get("kind") in (
-        None,
-        "unknown",
-    )
+    return row["status"] == "unknown"
 
 
 def admission_stopped(row):
@@ -293,7 +299,7 @@ def refusal(rows):
     for row in rows:
         if row["status"] == "unknown":
             print(
-                f"UNKNOWN: attempt {row.get('attempt_id', row['id'])} has no confirmed success",
+                f"UNKNOWN: attempt {row.get('attempt_id', row['id'])} has unconfirmed technical evidence",
                 file=sys.stderr,
             )
             return project_lock.UNKNOWN_EXIT
@@ -393,7 +399,7 @@ def schedule(
             if row["status"] == "pending":
                 row.update(
                     status="unknown",
-                    functional_outcome="UNKNOWN",
+                    functional_outcome=None,
                     attempt_id=attempt_for(directory, state, rank).attempt_id,
                 )
             graph.done(row["id"])

@@ -11,8 +11,8 @@ options `--reservation-fd` and `--attempt-id ID --receipt PATH` without a verifi
 profile. No experimental offline Bubblewrap application profile; retain independent
 Bubblewrap isolation for automated tests.
 
-The manifest requires `type: "few-chat2agent.batch-manifest"`, `version: 1`.
-State carries its own `type: "few-chat2agent.batch-state"`, `version: 1`, and the
+The manifest requires `type: "few-chat2agent.batch-manifest"`, `version: 2`.
+State carries its own `type: "few-chat2agent.batch-state"`, `version: 2`, and the
 typed manifest snapshot. Reject incompatible formats (missing or erroneous type,
 unsupported version) with an explicit diagnostic and exit code 2; preserve files
 and protections, without migration or deletion.
@@ -47,7 +47,7 @@ preserves the calling directory, without a public shell adapter.
 | `75` | `BUSY` at admission due to lock conflict or admission mutex timeout. |
 | `76` | `UNKNOWN` for interrupted result evidence or a barrier blocking admission. |
 | `129`, `130`, `143` | Interruption by HUP, INT or TERM respectively when the supervisor can return cancellation or stop between tasks. |
-| Receipt code or `1` | After admissible branches, the first insufficient outcome in manifest order determines the code, except when uncertainty or cancellation takes priority. An insufficient functional outcome with zero technical code returns `1` (or `76` for UNKNOWN). |
+| Receipt code or `1` | After admissible branches, the first insufficient outcome in manifest order determines the code, except when uncertainty or cancellation takes priority. An insufficient functional outcome with zero technical code returns `1`. Technical uncertainty returns `76`. |
 
 Codes overlap. For example Codex may exit with `75` or `76` and produce a receipt
 `kind: "codex"` with a `failed` result. Admission diagnostics and structured
@@ -57,7 +57,7 @@ without a chosen code or CLI finalization.
 ## Manifest and admission
 
 The manifest is a regular UTF-8 file of at most 16 MiB. Its JSON object contains
-`type: "few-chat2agent.batch-manifest"`, `version: 1`, a nonempty `tasks` array and
+`type: "few-chat2agent.batch-manifest"`, `version: 2`, a nonempty `tasks` array and
 optional positive integer `max_parallel`, default 1. Each task contains `id`,
 `project`, exactly one of `prompt` and `prompt_file`, and may define `depends_on`,
 `repositories_ro`, `repositories_rw` and `write_scopes`. The `depends_on` list,
@@ -79,6 +79,10 @@ names with their canonical roots, and `roots` contains the effective mode and
 identity of every root including the primary project. Subsequent changes to
 manifest and prompt files have no effect on the snapshot. The snapshot also
 freezes handoff settings, model and effort, and applicable recovery parameters.
+The optional additive `notifications.bell` and `notifications.broadcast`
+settings default to `final` and true respectively if absent in an existing
+snapshot; normalize only these fields in memory without rewriting stored
+evidence. All other frozen fields remain mandatory.
 The complete serialized snapshot is limited to 16 MiB. The runner verifies
 bindings, modes and identities before each task execution. Resumption also checks
 all resources before resuming a batch with pending tasks. Drift observed by a
@@ -233,10 +237,12 @@ an existing destination, then synchronizes the directory. The receipt contains a
 `capture_failed`, `functional` and `model_settings` (configured/observed model and
 effort settings with provenance when available). The latter is null
 without a confirmed declaration or contains `type: "few-chat2agent.functional-result"`,
-`version: 1`, `outcome` and `summary`.
+`version: 2`, `outcome` and `summary`.
 The declaration is the last JSON agent message of the completed turn, captured with
 matching session identity and no technical or capture failure. Possible outcomes
-are `SUCCEEDED`, `WARNING`, `PARTIAL`, `BLOCKED`, `FAILED`, `ABORTED`, `SKIPPED` and `UNKNOWN`.
+are `SUCCEEDED`, `WARNING`, `PARTIAL`, `BLOCKED`, `FAILED`, `ABORTED` and `SKIPPED`.
+UNKNOWN is reserved for technical uncertainty detected by orchestration; it is
+not a valid agent declaration.
 SUCCEEDED means all required acceptance criteria are satisfied without material
 reservations. WARNING means all mandatory prerequisites and acceptance criteria
 are satisfied, with explicitly described nonblocking findings; never use WARNING
@@ -246,8 +252,11 @@ object). An admissible outcome requires a matching receipt, `kind: "codex"`,
 `exit_code: 0`, SUCCEEDED or WARNING and a persisted confirmed session.
 A nonzero native code, capture failure or missing/mismatched identity cannot
 be overridden by a WARNING declaration. Preserve the actual process exit code. The declaration
-remains worker self-assessment without independent validation. Exit code zero without
-valid functional declaration and receipt does not establish success.
+remains worker self-assessment without independent validation. A verified,
+technically conclusive receipt with exit code zero but no valid
+functional declaration or confirmed session is FAILED (validation failure).
+Preserve the native exit code and receipt. Unverifiable or inconsistent
+technical evidence remains UNKNOWN and blocks admission and recovery.
 
 After validating the attestation and before launching the runner, the worker
 publishes `<batch_id>-<rank>.json.worker` with the same attempt identity, its PID
@@ -264,18 +273,21 @@ uncertain attempt without allowing confirmation of functional result. The latter
 is necessary for confirmation.
 
 `status` reads without mutation and returns `type: "few-chat2agent.batch-status"`,
-`version: 1`, `batch_id`, `status` and `tasks` rows in manifest order, with `id`,
+`version: 2`, `batch_id`, `status` and `tasks` rows in manifest order, with `id`,
 `project`, `depends_on` and `status`. Rows with intent or attempt evidence add
 `attempt_id` and, when validated and available, `result` and `session_id`. When
 multiple attempts exist, `attempt_history` exposes earlier attempts and the current
 row describes the latest. Overall status takes the first present condition in the
-order `unknown`, `running`, `pending`, `aborted`, `failed`, `blocked`, `partial`,
+order `running`, `unknown`, `pending`, `aborted`, `failed`, `blocked`, `partial`,
  `skipped`, `warning`, `succeeded`. A confirmed WARNING row has status `warning`
 and retains its functional result and summary. Once all tasks are admissibly
 finished, any warning makes the overall status `warning`; run/resume returns 0.
 Other insufficient outcomes and uncertainty retain their precedence and codes.
-Each row exposes `functional_outcome`; captured declarations
-carry `functional_source: "self_reported"`. Unattempted dependents are blocked with
+Running work takes precedence over any result; technical uncertainty and pending
+work precede terminal results. Confirmed errors precede warnings and success.
+Each row exposes `functional_outcome` (null for pending, running or technically
+unknown work); validated declarations carry `functional_source: "self_reported"`.
+Unattempted dependents are blocked with
 `blocked_by`, derived from immutable receipts and graph, without creating a fake
 attempt. With valid attestation and absent receipt, `running` requires a valid worker
 file and a non-zombie process with matching PID, start ticks and boot identifier.
@@ -325,8 +337,10 @@ authorization.
 
 The runner publishes START. For a batch task, report validated captured WARNING
 and PARTIAL as ⚠️ WARN (yellow), SUCCEEDED as ✅ END (green), and other
-insufficient functional results as ❌ ERROR (red), even when the real process
-exit is 0. Display the functional outcome for native code 0 when it is not
+insufficient functional results (including missing/invalid declarations on
+confirmed termination) as ❌ ERROR (red), even when the real process exit is 0.
+Only technically unconfirmed termination emits UNKNOWN. Display the functional
+outcome for native code 0 when it is not
 SUCCEEDED; omit numeric exit codes from notifications. PARTIAL continues to block dependent tasks; its notification is
 not evidence of acceptance.
 Do not advertise a warning when a technical error, uncertainty, cancellation
@@ -351,3 +365,16 @@ with the exact set of explicitly authorized primary projects (repeatable
 `--batch-project`). The durable marker closes admission and resumption. Status
 distinguishes completed attempts, cancelled tasks and attempts whose termination
 remains unknown.
+
+
+## Execution timestamps
+
+The batch supervisor records the latest actual execution in a private,
+versioned `execution.json` in the batch directory. Before scheduling work,
+atomically publish the start time and clear any prior finish time. If this
+publication fails, do not start a new execution. After the scheduler returns,
+including a nonzero result, atomically record the actual finish time. A crash
+or exception before that publication leaves the finish time unknown. Report
+a failed finish publication without replacing the scheduler exit code. This
+record is read-only presentation evidence, not a task receipt or a DAG
+decision. Existing batches without it remain valid; no dates are backfilled.

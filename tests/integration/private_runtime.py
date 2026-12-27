@@ -116,7 +116,7 @@ class PrivateTests(unittest.TestCase):
         self.addCleanup(path.unlink)
         report = dict(
             type="few-chat2agent.functional-result",
-            version=1,
+            version=2,
             outcome="SUCCEEDED",
             summary="Fixture checks passed",
         )
@@ -221,7 +221,7 @@ class PrivateTests(unittest.TestCase):
                 process_exit=0,
                 functional=dict(
                     type="few-chat2agent.functional-result",
-                    version=1,
+                    version=2,
                     outcome="PARTIAL",
                     summary="Acceptance checks incomplete",
                 ),
@@ -238,7 +238,7 @@ class PrivateTests(unittest.TestCase):
         rows = batch_scheduler.rows_for(directory, state, verify_dependencies=True)
         self.assertEqual(
             [row["status"] for row in rows],
-            ["blocked", "blocked", "partial", "pending", "unknown", "unknown"],
+            ["blocked", "blocked", "partial", "pending", "unknown", "failed"],
         )
         self.assertTrue(batch_scheduler.admission_stopped(rows[4]))
         self.assertNotEqual(batch_scheduler.refusal(rows), 0)
@@ -255,7 +255,7 @@ class PrivateTests(unittest.TestCase):
                 process_exit=0,
                 functional=dict(
                     type="few-chat2agent.functional-result",
-                    version=1,
+                    version=2,
                     outcome="SUCCEEDED",
                     summary="Verified fixture",
                 ),
@@ -267,12 +267,12 @@ class PrivateTests(unittest.TestCase):
             ],
             "succeeded",
         )
-        self.assertEqual(independent.status()[1].functional["version"], 1)
+        self.assertEqual(independent.status()[1].functional["version"], 2)
         from few_chat2agent.persistence.batch_state import valid_result
 
         declaration = dict(
             type="few-chat2agent.functional-result",
-            version=1,
+            version=2,
             outcome="SUCCEEDED",
             summary="fixture",
         )
@@ -345,7 +345,7 @@ class PrivateTests(unittest.TestCase):
         ):
             with self.assertRaises(ValueError):
                 normalize_manifest(
-                    dict(type="few-chat2agent.batch-manifest", version=1, tasks=tasks),
+                    dict(type="few-chat2agent.batch-manifest", version=2, tasks=tasks),
                     runtime.root,
                     snapshot=True,
                 )

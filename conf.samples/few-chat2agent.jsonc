@@ -51,7 +51,13 @@
     "show_full_prompt": true,
     // Disabling capture prevents verified session resume, quota recovery, and batch functional success.
     "capture_metadata": true,
-    "limit_reminder": true
+    "limit_reminder": true,
+    // Terminal completion BEL: all = every task (including batch tasks);
+    // final = standalone/inline tasks and overall batch completion; none = silent.
+    "bell": "final",
+    // Copy visual notices to all accessible same-user terminals.
+    // Bell delivery and command output are independent.
+    "broadcast": true
   },
   // Non-negative seconds before escalating cancellation signals.
   "cancellation": {"sigint_timeout_seconds": 10, "sigterm_timeout_seconds": 5},

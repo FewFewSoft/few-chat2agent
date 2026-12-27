@@ -35,13 +35,13 @@ class BatchStateTests(unittest.TestCase):
             {"id": "a", "project": "alias", "prompt": "Second", "depends_on": ["b"]},
         ]
         raw = json.dumps(
-            dict(type="few-chat2agent.batch-manifest", version=1, tasks=tasks)
+            dict(type="few-chat2agent.batch-manifest", version=2, tasks=tasks)
         )
         self.assertEqual(
             self.manifest.parse_manifest(raw, base=self.root),
             dict(
                 type="few-chat2agent.batch-manifest",
-                version=1,
+                version=2,
                 max_parallel=1,
                 tasks=[
                     dict(
@@ -70,49 +70,49 @@ class BatchStateTests(unittest.TestCase):
             ),
             json.dumps(dict(version=1, tasks=[task])),
             json.dumps(
-                dict(type="few-chat2agent.batch-state", version=1, tasks=[task])
+                dict(type="few-chat2agent.batch-state", version=2, tasks=[task])
             ),
             json.dumps(
-                dict(type="few-chat2agent.batch-manifest", version=2, tasks=[task])
+                dict(type="few-chat2agent.batch-manifest", version=1, tasks=[task])
             ),
-            json.dumps(dict(type="few-chat2agent.batch-manifest", version=1, tasks=[])),
+            json.dumps(dict(type="few-chat2agent.batch-manifest", version=2, tasks=[])),
             json.dumps(
                 dict(
-                    type="few-chat2agent.batch-manifest", version=1, tasks=[task, task]
+                    type="few-chat2agent.batch-manifest", version=2, tasks=[task, task]
                 )
             ),
             json.dumps(
                 dict(
                     type="few-chat2agent.batch-manifest",
-                    version=1,
+                    version=2,
                     tasks=[dict(task, mode="read")],
                 )
             ),
             json.dumps(
                 dict(
                     type="few-chat2agent.batch-manifest",
-                    version=1,
+                    version=2,
                     tasks=[dict(task, repositories=["extra"])],
                 )
             ),
             json.dumps(
                 dict(
                     type="few-chat2agent.batch-manifest",
-                    version=1,
+                    version=2,
                     tasks=[dict(task, repositories_ro="extra")],
                 )
             ),
             json.dumps(
                 dict(
                     type="few-chat2agent.batch-manifest",
-                    version=1,
+                    version=2,
                     tasks=[dict(task, repositories_rw=["extra", "extra"])],
                 )
             ),
             json.dumps(
                 dict(
                     type="few-chat2agent.batch-manifest",
-                    version=1,
+                    version=2,
                     tasks=[
                         dict(task, repositories_ro=["extra"], repositories_rw=["extra"])
                     ],
@@ -121,7 +121,7 @@ class BatchStateTests(unittest.TestCase):
             json.dumps(
                 dict(
                     type="few-chat2agent.batch-manifest",
-                    version=1,
+                    version=2,
                     tasks=[dict(task, id="../a")],
                 )
             ),
@@ -151,13 +151,13 @@ class BatchStateTests(unittest.TestCase):
         )
         manifest = dict(
             type="few-chat2agent.batch-manifest",
-            version=1,
+            version=2,
             max_parallel=1,
             tasks=[task],
         )
         state = dict(
             type="few-chat2agent.batch-state",
-            version=1,
+            version=2,
             batch_id=self.root.name,
             manifest=manifest,
             resources={"a": snapshot},
@@ -174,6 +174,7 @@ class BatchStateTests(unittest.TestCase):
         for invalid in (
             dict(state, type="few-chat2agent.batch-manifest"),
             dict(state, version=True),
+            dict(state, version=1),
             {key: value for key, value in state.items() if key != "type"},
             dict(state, manifest=dict(manifest, type="few-chat2agent.batch-state")),
             dict(
@@ -237,13 +238,13 @@ class BatchStateTests(unittest.TestCase):
         project.mkdir()
         task = dict(id="a", project=str(project), prompt="work", write_scopes=["/tree"])
         manifest = self.manifest.normalize_manifest(
-            dict(type="few-chat2agent.batch-manifest", version=1, tasks=[task]),
+            dict(type="few-chat2agent.batch-manifest", version=2, tasks=[task]),
             self.root,
         )
         snapshot = locks.task_snapshot(project, write_scopes=["/tree"])
         state = dict(
             type="few-chat2agent.batch-state",
-            version=1,
+            version=2,
             batch_id=self.root.name,
             manifest=manifest,
             resources={"a": snapshot},

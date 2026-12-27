@@ -7,6 +7,7 @@ from contextlib import ExitStack, contextmanager
 
 from few_chat2agent.coordination import emergency_abort, project_lock, task_registry
 from few_chat2agent.orchestration.batch import batch, batch_scheduler
+from few_chat2agent.persistence import batch_execution
 
 
 @contextmanager
@@ -52,7 +53,9 @@ def quiescence():
                         "supervisor",
                         "conversation.json",
                         "aborted.json",
+                        batch_execution.FILENAME,
                     }
+                    batch_execution.read_execution(path)
                     for rank in range(len(snapshot["manifest"]["tasks"])):
                         for attempt in batch_scheduler.attempt_history(
                             path, snapshot, rank

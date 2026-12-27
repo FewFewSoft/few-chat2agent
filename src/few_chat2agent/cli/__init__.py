@@ -18,6 +18,7 @@ COMMANDS = (
     "run",
     "batch",
     "tasks",
+    "monitor",
     "manual",
     "notify",
     "cancel-quota-wait",
@@ -82,6 +83,10 @@ def main(argv=None):
             from few_chat2agent.cli import tasks
 
             return tasks.main(args)
+        if command == "monitor":
+            from few_chat2agent.cli import monitor
+
+            return monitor.main(args)
         if command == "models":
             from few_chat2agent.integrations.codex import model_catalog
 

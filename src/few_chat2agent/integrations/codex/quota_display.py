@@ -299,20 +299,38 @@ def quota_reminder(home, cache):
         write_quota_cache(cache, home, (*snapshot, observed_at))
     if snapshot is None or not snapshot[2]:
         return QUOTA_UNAVAILABLE
-    now = time.time()
+    return format_quota_snapshot(snapshot, time.time())
+
+
+def format_quota_snapshot(snapshot, now, *, include_timestamp=False, include_historical=False):
+    """Format validated quota evidence without collecting or writing anything."""
+    if snapshot is None or not snapshot[2]:
+        return QUOTA_UNAVAILABLE
     stamp, _, windows = snapshot
     if stamp > now:
         return QUOTA_UNAVAILABLE
     age = now - stamp
     heading = f"Usage snapshot: {format_duration(int(age))} ago"
-    if any(reset <= now for _, reset in windows.values()):
-        return (heading + " (expired)",)
-    if age >= QUOTA_STALE_AFTER:
-        return (heading + " (stale)",)
+    timestamp = (
+        " · " + time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(stamp))
+        if include_timestamp else ""
+    )
+    freshness = (
+        " (expired)" if any(reset <= now for _, reset in windows.values())
+        else " (stale)" if age >= QUOTA_STALE_AFTER else ""
+    )
+    heading += freshness + timestamp
+    if freshness and not include_historical:
+        return (heading,)
+    if freshness:
+        heading += " · last known"
     lines = [heading]
     for minutes, (used, reset) in sorted(windows.items()):
         label = QUOTA_LABELS.get(minutes, f"Codex {minutes}-minute")
-        countdown = format_duration(math.ceil(reset - now))
+        reset_label = (
+            f"resets in {format_duration(math.ceil(reset - now))}"
+            if reset > now else "reset elapsed"
+        )
         remaining = f"{100 - used:.2f}".rstrip("0").rstrip(".")
-        lines.append(f"{label}: {remaining}% remaining · resets in {countdown}")
+        lines.append(f"{label}: {remaining}% remaining · {reset_label}")
     return tuple(lines)

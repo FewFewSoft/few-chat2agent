@@ -157,7 +157,17 @@ def read_state(directory):
         # Never echo control characters from a damaged or hand-edited registry.
         task["project"] = clean(task["project"], 80)
         task["label"] = task_label(task["label"])
-        fields = {"started", "project", "label", "mode"}
+        fields = {
+            "started",
+            "project",
+            "label",
+            "mode",
+            "finished",
+            "exit_code",
+            "cancelled",
+            "uncertain",
+            "outcome",
+        }
         if task["mode"] == "Codex":
             fields.update(
                 (
@@ -168,10 +178,6 @@ def read_state(directory):
                     "supervised",
                     "abort",
                     "quota_wait",
-                    "exit_code",
-                    "cancelled",
-                    "uncertain",
-                    "finished",
                 )
             )
         if (
@@ -196,7 +202,8 @@ def read_state(directory):
                 or ".." in Path(task["scope"][1]).parts
                 or "\0" in task["scope"][1]
             )
-            or ("scope" in task) != ("batch_id" in task)
+            or "scope" in task and "batch_id" not in task
+            or "scope" not in task and "batch_id" in task and task["batch_id"] is None
             or task.get("batch_id") is not None
             and (
                 not isinstance(task["batch_id"], str)
@@ -204,10 +211,38 @@ def read_state(directory):
             )
             or "finished" in task
             and (
-                not task.get("scope")
-                or type(task["finished"]) not in (int, float)
+                type(task["finished"]) not in (int, float)
                 or not 0 <= task["finished"] <= 1e12
                 or type(task.get("exit_code")) is not int
+                or not task.get("scope") and "outcome" not in task
+            )
+            or "outcome" in task
+            and (
+                "finished" not in task
+                or task.get("uncertain") is not False
+                or type(task.get("cancelled")) is not bool
+                or not isinstance(task["outcome"], str)
+                or (task["outcome"] == "cancelled") != task["cancelled"]
+                or task["outcome"] not in (
+                    "succeeded",
+                    "warning",
+                    "partial",
+                    "blocked",
+                    "failed",
+                    "aborted",
+                    "cancelled",
+                    "skipped",
+                    "unknown",
+                )
+            )
+            or task["mode"] == "Manual"
+            and (
+                "finished" not in task
+                and any(k in task for k in ("exit_code", "cancelled", "uncertain"))
+                or task.get("uncertain", False)
+                or task.get("cancelled", False)
+                or "outcome" in task
+                and task["outcome"] not in ("succeeded", "warning", "failed")
             )
             or "exit_code" in task
             and (

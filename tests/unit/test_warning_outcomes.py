@@ -17,7 +17,7 @@ from few_chat2agent.coordination import task_registry
 from few_chat2agent.integrations.codex import codex_notice, execution
 from few_chat2agent.integrations.codex.quota_evidence import capture_row
 from few_chat2agent.notifications import terminal
-from few_chat2agent.orchestration.batch import batch_scheduler
+from few_chat2agent.orchestration.batch import batch, batch_scheduler
 from few_chat2agent.orchestration.tasks import run_codex
 from few_chat2agent.persistence.task_result import RunResult, valid_result
 
@@ -25,7 +25,7 @@ TOKEN = "a" * 32
 SESSION = "01234567-89ab-4def-8123-0123456789ab"
 WARNING = dict(
     type="few-chat2agent.functional-result",
-    version=1,
+    version=2,
     outcome="WARNING",
     summary="Checks passed; minor finding",
 )
@@ -54,7 +54,9 @@ class WarningTests(unittest.TestCase):
                 task_registry_cli.handoff_config,
                 "load",
                 lambda: SimpleNamespace(
-                    notifications=SimpleNamespace(limit_reminder=False)
+                    notifications=task_registry_cli.handoff_config.NotificationSettings(
+                        limit_reminder=False
+                    )
                 ),
             ),
             (task_registry_cli, "cli_notify", Mock()),
@@ -158,6 +160,101 @@ class WarningTests(unittest.TestCase):
                 terminal.deliver("fixture", phase, code, io.StringIO())
                 self.assertIn(f"\a\x1b[1;{color}m".encode(), write.call_args.args[1])
 
+    def test_completion_bell_can_be_disabled_without_losing_notice(self):
+        for phase in ("START", "WAIT", "RESUME", "UNKNOWN", "END", "WARNING", "ERROR"):
+            for bell in (True, False):
+                with (
+                    self.subTest(phase=phase, bell=bell),
+                    patch.object(terminal.runtime_context, "bind", return_value=None),
+                    patch.object(terminal, "write_terminals") as write,
+                ):
+                    output = io.StringIO()
+                    terminal.deliver("fixture", phase, 0, output, bell=bell)
+                    self.assertIn("fixture", output.getvalue())
+                    payload = write.call_args.args[0]
+                    self.assertIn(b"fixture", payload)
+                    self.assertEqual(
+                        b"\a" in payload,
+                        bell and phase in ("END", "WARNING", "ERROR"),
+                    )
+
+    def test_broadcast_disabled_keeps_stdout_and_independent_bell(self):
+        for phase in ("START", "WAIT", "RESUME", "UNKNOWN", "END", "WARNING", "ERROR"):
+            for bell in (True, False):
+                with (
+                    self.subTest(phase=phase, bell=bell),
+                    patch.object(terminal.runtime_context, "bind", return_value=None),
+                    patch.object(terminal, "write_terminals") as write,
+                ):
+                    output = io.StringIO()
+                    terminal.deliver(
+                        "fixture", phase, 0, output, bell=bell, broadcast=False
+                    )
+                    self.assertIn("fixture", output.getvalue())
+                    if bell and phase in ("END", "WARNING", "ERROR"):
+                        write.assert_called_once_with(b"\a")
+                    else:
+                        write.assert_not_called()
+
+    def test_manual_bell_mode(self):
+        for mode in ("all", "final", "none"):
+            self.state[TOKEN] = dict(
+                mode="Manual", started=100, project="fixture", label="work"
+            )
+            settings = task_registry_cli.handoff_config.Settings(
+                notifications=task_registry_cli.handoff_config.NotificationSettings(
+                    bell=mode, limit_reminder=False
+                )
+            )
+            with patch.object(
+                task_registry_cli.handoff_config, "load", return_value=settings
+            ):
+                self.assertEqual(
+                    task_registry_cli.main(["end", TOKEN, "0"], manual=True), 0
+                )
+            self.assertEqual(
+                task_registry_cli.cli_notify.call_args.kwargs["bell"], mode != "none"
+            )
+
+    def test_batch_completion_rings_once_from_frozen_policy(self):
+        for mode in ("all", "final", "none"):
+            for code in (0, 7, 130):
+                state = {"settings": {"notifications": {"bell": mode}}}
+                with (
+                    self.subTest(mode=mode, code=code),
+                    patch.object(batch_scheduler, "schedule", return_value=code) as run,
+                    patch.object(batch.batch_execution, "begin", return_value={}) as begin,
+                    patch.object(batch.batch_execution, "finish") as finish,
+                    patch.object(batch, "ring_completion") as ring,
+                    patch.object(
+                        batch.handoff_config, "load", side_effect=AssertionError
+                    ),
+                ):
+                    self.assertEqual(
+                        batch.schedule_with_completion_bell(Path("/fixture"), state),
+                        code,
+                    )
+                    run.assert_called_once_with(Path("/fixture"), state)
+                    begin.assert_called_once_with(Path("/fixture"))
+                    finish.assert_called_once_with(Path("/fixture"), {})
+                    self.assertEqual(ring.call_count, int(mode == "final"))
+
+    def test_batch_bell_is_bare_best_effort_and_uses_no_private_terminal(self):
+        with (
+            patch.object(terminal.runtime_context, "bind", return_value=None),
+            patch.object(terminal, "write_terminals") as write,
+        ):
+            terminal.ring_completion()
+            write.assert_called_once_with(b"\a")
+            write.side_effect = OSError("fixture")
+            terminal.ring_completion()
+        with (
+            patch.object(terminal.runtime_context, "bind", return_value=Mock()),
+            patch.object(terminal, "write_terminals") as write,
+        ):
+            terminal.ring_completion()
+            write.assert_not_called()
+
     def test_batch_notice_classification_preserves_native_code(self):
         for outcome, code, phase, marker in [
             ("WARNING", 0, "WARNING", "⚠️ WARN"),
@@ -166,7 +263,6 @@ class WarningTests(unittest.TestCase):
             ("FAILED", 0, "ERROR", "❌ ERROR"),
             ("BLOCKED", 0, "ERROR", "❌ ERROR"),
             ("PARTIAL", 7, "END", "❌ ERROR"),
-            ("UNKNOWN", 0, "ERROR", "❌ ERROR"),
             ("WARNING", 7, "END", "❌ ERROR"),
             (None, 0, "END", "✅ END"),
         ]:
@@ -192,6 +288,8 @@ class WarningTests(unittest.TestCase):
             replace(result, exit_code=1, process_exit=1),
             replace(result, capture_failed=True),
             replace(result, functional=dict(WARNING, version=True)),
+            replace(result, functional=dict(WARNING, version=1)),
+            replace(result, functional=dict(WARNING, outcome="UNKNOWN")),
             replace(result, functional=dict(WARNING, summary="")),
         ):
             self.assertFalse(valid_result(bad))
@@ -269,6 +367,41 @@ class WarningTests(unittest.TestCase):
         )
         self.assertEqual(batch_scheduler.refusal(rows), 17)
 
+    def test_v2_status_priority_and_validation_failure(self):
+        for statuses, expected in (
+            (["running", "unknown", "failed", "warning"], "running"),
+            (["unknown", "failed"], "unknown"),
+            (["pending", "failed"], "pending"),
+            (["failed", "warning", "succeeded"], "failed"),
+            (["warning", "succeeded"], "warning"),
+            (["succeeded"], "succeeded"),
+        ):
+            with (
+                self.subTest(statuses=statuses),
+                patch.object(batch_scheduler, "rows_for",
+                             return_value=[dict(status=s) for s in statuses]),
+                patch.object(batch_scheduler.emergency_abort,
+                             "batch_abort_requested", return_value=False),
+            ):
+                report = batch_scheduler.status_report(Path("/fixture"), {"batch_id": "fixture"})
+                self.assertEqual((report["version"], report["status"]), (2, expected))
+        state = {"manifest": {"tasks": [dict(id="task", project="/fixture", depends_on=[])]}}
+        attempt = Mock(attempt_id="fixture")
+        attempt.session.return_value = None
+        for outcome, result, expected, code in (
+            ("finished", RunResult("codex", 0, process_exit=0), "failed", 1),
+            ("finished", RunResult("codex", 0, process_exit=0, capture_failed=True), "failed", 1),
+            ("unknown", None, "unknown", 76),
+            ("unknown", RunResult("unknown", 76, stage="quiescence"), "unknown", 76),
+        ):
+            with self.subTest(outcome=outcome, result=result):
+                attempt.status.return_value = (outcome, result)
+                row = batch_scheduler.task_row(Path("/fixture"), state, 0, attempt=attempt)
+                self.assertEqual(row["status"], expected)
+                self.assertEqual(row["functional_outcome"], "FAILED" if expected=="failed" else None)
+                self.assertEqual(batch_scheduler.refusal([row]), code)
+                self.assertEqual(batch_scheduler.admission_stopped(row), expected=="unknown")
+
     def test_receipt_requires_confirmed_session_and_warning_cannot_retry(self):
         result = RunResult("codex", 0, process_exit=0, functional=WARNING)
         state = {
@@ -288,7 +421,7 @@ class WarningTests(unittest.TestCase):
             batch_scheduler.task_row(Path("/fixture"), state, 0, attempt=attempt)[
                 "status"
             ],
-            "unknown",
+            "failed",
         )
         with (
             patch.object(batch_scheduler, "task_row", return_value=row),
@@ -481,3 +614,16 @@ class WarningTests(unittest.TestCase):
             self.assertIn(marker, message)
             self.assertNotIn("⚠️ WARN", message)
             self.assertNotIn("exit code:", message)
+
+
+class StatusDisplayTests(unittest.TestCase):
+    def test_status_omits_excluded_stale_count(self):
+        for manual in (False, True):
+            with (
+                self.subTest(manual=manual),
+                patch.object(task_registry_cli, "public_command", return_value=["fixture"]),
+                patch.object(task_registry_cli, "status", return_value=([], 14)),
+                redirect_stdout(io.StringIO()) as output,
+            ):
+                self.assertEqual(task_registry_cli.main(["status"], manual=manual), 0)
+                self.assertEqual(output.getvalue(), "🤖 0 active tasks\n")

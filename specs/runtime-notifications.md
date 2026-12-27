@@ -44,7 +44,29 @@ notifications for managed tasks.
 
 Manual notices use `Manual`. START writes its notice to stderr and only the token
 to stdout; END writes a plain notice to stdout. Sanitized, bounded notices also
-go to same-user PTYs with owner checks, no symlink following, color and an END bell.
+go to same-user PTYs with owner checks, no symlink following, color and a
+configurable completion bell (ASCII BEL, \a).
+
+`notifications.bell` selects when the terminal rings, independently
+of visible notices:
+
+- `all`: standalone, inline/manual and individual batch task completions.
+- `final` (default when absent): standalone and inline/manual completions, plus
+  one bell when the batch scheduler returns, including a failed or cancelled
+  run. Individual batch task completions do not ring.
+- `none`: no completion bells.
+
+START, WAIT, RESUME and unconfirmed-termination UNKNOWN task notices remain
+silent. Batch status,
+admission refusal and a resume that schedules no work do not ring. Batch
+completion is a bare BEL on the same terminal channel, not an extra task
+notice or a change to the registry, result or exit status. The selected policy
+is frozen with the batch settings.
+
+`notifications.broadcast` (boolean, default true) controls the visual copy
+to same-user terminals. When false, command output and registry transitions
+remain unchanged, and the configured bell is still sent as a bare BEL when
+applicable. The batch freezes this setting at launch as well.
 Keep tokens to finish tasks across remote sessions. Duplicate/unknown END returns
 3 without removing another task; invalid input or registry failures return 2.
 Failed state writes preserve tasks for retry. Same-user processes are trusted.
@@ -53,8 +75,8 @@ Manual END accepts an optional final pair `--outcome warning` only. It
 explicitly categorizes a completed manual task with known nonfatal findings
 as `⚠️ WARN` instead of END or ERROR. Preserve the actual integer exit
 code (0..255) without displaying it in the warning notice, and deliver the
-notice through the same terminal notification path with yellow color and
-completion bell.
+notice through the same terminal notification path with yellow color and the
+configured completion bell policy.
 The helper exit status describes successful reporting, not the task outcome.
 Without the option retain the existing mapping (zero END, nonzero ERROR).
 Reject invalid or repeated options and nonmanual/managed task tokens before
@@ -67,12 +89,15 @@ For managed batch tasks, the public manual override is never accepted. The
 runner may derive a yellow ⚠️ WARN notice from a validated
 `few-chat2agent.functional-result` WARNING or PARTIAL with native code 0,
 confirmed session, successful capture and no cancellation or uncertainty.
-Other insufficient functional results receive the red ❌ ERROR marker even
+Other insufficient functional results, including missing or invalid functional
+declarations on confirmed termination, receive the red ❌ ERROR marker even
 when the real native code is zero; a confirmed success retains green ✅ END.
+UNKNOWN is reserved for unconfirmed technical termination (silent notice).
 For a non-success functional outcome with native code 0, display the outcome.
 Notifications omit numeric exit codes for all completion statuses.
 PARTIAL remains insufficient for dependency admission; only the notification
-severity changes. The completion bell applies to warning as well. Preserve
+severity changes. The configured completion bell policy applies to warning
+as well. Preserve
 the raw exit code in result evidence and preserve existing metadata/quota
 reminders. Notification is best effort; batch receipt
 and coordination evidence, not the marker or terminal delivery, determine
@@ -81,14 +106,20 @@ Malformed registry entries reject a transition before any state write or notice;
 project names and labels are sanitized again when read. Do not edit registry files
 to adjust the count: it is derived from task identities, never stored separately.
 
-Read-only `status` shows active and stale counts without revealing tokens. Each active task uses two lines:
+Read-only `status` shows the active task count without revealing tokens. Each active task uses two lines:
 `YYYY-MM-DD HH:MM Codex [project]` or `YYYY-MM-DD HH:MM Manual [project]` in local
 time, followed by its label indented by two spaces. The label uses up to 120
 characters with `...` appended when truncated. Status uses the same label
 whether or not full START prompts are enabled. Dead Codex runners are
 recognized by PID, process start identity and boot ID; manual tasks expire after
-24 hours. Expired manual and ordinary stale records are excluded and pruned on the next successful transition. Managed executions whose termination is uncertain remain nonterminal, count as unresolved and are not age-pruned; their fences remain intact. There is no automatic monitor. A valid END can still
-finish a stale entry before pruning. Keep manual work within 24 hours and do not
+24 hours. Confirmed completions (including standalone and manual tasks)
+remain in the same registry for 24 hours with finish time, actual exit code
+and presentation outcome; they never count as active. Expired completed,
+manual and ordinary stale records are excluded and pruned on the next
+successful transition. Managed executions whose termination is uncertain
+remain nonterminal, count as unresolved and are not age-pruned; their fences
+remain intact. A valid END can still finish a stale entry before pruning.
+Keep manual work within 24 hours and do not
 remove registry files while tasks run. Crashes after an atomic state commit may
 lose a notification, and SIGKILL can prevent the supervisor from sending END. Terminal
 delivery is best effort; use task output and confirmed functional evidence to assess success. An uncertain managed termination emits UNKNOWN instead of END or ERROR.
@@ -99,7 +130,7 @@ the SSH terminal. The prompt keeps its line breaks and backslashes and is
 written as plain text. The registry stores only the bounded label. When disabled, START shows the single-line preview of up to 120 characters, with `...` when truncated. Full prompts can contain sensitive text; do not include secrets in tasks.
 
 Codex START, END and ERROR summaries show `task:` followed by the first 12
-hexadecimal characters of the registry token, or the full task ID for scoped Task Manager launches. Scoped terminal task outcomes remain available for up to 24 hours. A START with `--resume` ends
+hexadecimal characters of the registry token, or the full task ID for scoped Task Manager launches. Confirmed terminal task outcomes remain available for up to 24 hours. A START with `--resume` ends
 with `resume:` and the requested UUID. Codex END and ERROR summaries show the
 duration, the task identifier, and any available `model:`, `tokens:` and
 `session:` fields, in that order, with ` | ` between fields. The `session:`

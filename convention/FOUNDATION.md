@@ -93,7 +93,7 @@ These instructions do not define API roles or native skills.
 - Confirm absolute bundle and project paths. Read project AGENTS.md. Use existing single directory basenames resolving strictly inside worker HOME. Declare each name and canonical root once per task.
 - Supply a self-contained `few-chat2agent run` task via `--task TEXT` or `--task-file FILE`. Before the prompt, declare authorized external dependencies with `--repo-ro NAME` or `--repo-rw NAME`. Default access covers only the RW primary project. Report missing or invalid repositories.
 - Repeat `--write-scope /DIR` before the prompt for primary writes. Use project-rooted directories without traversal or symlinks. Omission or `/` alone reserves the whole project, required for root files and Git metadata. Preserve ancestor identities when creating missing directories and tolerate concurrent creation.
-- For version 1 batch manifests use per-task `repositories_ro`, `repositories_rw` and optional nonempty `write_scopes`. Batch and quota resumption retain modes and recheck identity.
+- For version 2 batch manifests use per-task `repositories_ro`, `repositories_rw` and optional nonempty `write_scopes`. Batch and quota resumption retain modes and recheck identity.
 - Disjoint scopes may overlap in time. Overlapping writes conflict. Agents start at the primary root and may read it. Scopes and RO are cooperative, subject to native permissions. No opt-in required for direct scopes or external declarations.
 - Carry all restrictions into nested handoffs. Declare modes explicitly and choose a primary project within the parent's writable scope.
 
@@ -288,7 +288,8 @@ These instructions do not define API roles or native skills.
 - Call `few-chat2agent tasks PROJECT list` for direct tasks.
 - The JSON report has type `few-chat2agent.task-list`, version 1, and a `tasks` array.
 - Direct task status and abort reports have type `few-chat2agent.task-status`, version 1.
-- Verify these exact types and integer version before using the reports.
+- Batch status and abort reports have type `few-chat2agent.batch-status`, version 2.
+- Verify the exact type and integer version before using each report.
 - For batches already identified in this conversation use `few-chat2agent tasks PROJECT status batch BATCH_ID`, including the additional project arguments described below for a multiproject batch.
 - If several candidates match and the human has not identified one, ask for a selection using the available native selection control or text.
 - With one match, proceed immediately.

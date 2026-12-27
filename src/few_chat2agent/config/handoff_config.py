@@ -45,6 +45,8 @@ DEFAULTS = {
         "show_full_prompt": True,
         "capture_metadata": True,
         "limit_reminder": True,
+        "bell": "final",
+        "broadcast": True,
     },
     "cancellation": {"sigint_timeout_seconds": 10, "sigterm_timeout_seconds": 5},
     "desktop_commander": {"readiness_probe": None},
@@ -78,6 +80,13 @@ class NotificationSettings:
     show_full_prompt: bool = DEFAULTS["notifications"]["show_full_prompt"]
     capture_metadata: bool = DEFAULTS["notifications"]["capture_metadata"]
     limit_reminder: bool = DEFAULTS["notifications"]["limit_reminder"]
+    bell: str = "final"
+    broadcast: bool = True
+
+    def rings_for_task(self, *, in_batch: bool = False) -> bool:
+        return self.bell == "all" or (
+            self.bell == "final" and not in_batch
+        )
 
 
 @dataclass(frozen=True)
@@ -397,9 +406,18 @@ def validate(obj):
         if type(value) is not int or not 1 <= value <= maximum:
             raise ValueError("Invalid integer handoff setting")
     if any(
-        type(value) is not bool for value in (orch["live_inspect"], *notice.values())
+        type(value) is not bool
+        for value in (
+            orch["live_inspect"],
+            notice["show_full_prompt"],
+            notice["capture_metadata"],
+            notice["limit_reminder"],
+            notice["broadcast"],
+        )
     ):
         raise ValueError("Invalid boolean handoff setting")
+    if notice["bell"] not in ("all", "final", "none"):
+        raise ValueError("notifications.bell must be all, final or none")
     if (
         any(
             type(value) not in (int, float) or not 0 <= value <= sys.float_info.max

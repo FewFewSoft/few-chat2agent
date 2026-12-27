@@ -326,7 +326,9 @@ settings or values. One configuration file. Options are structured:
   "notifications": {
     "show_full_prompt": true,
     "capture_metadata": true,
-    "limit_reminder": true
+    "limit_reminder": true,
+    "bell": "final",
+    "broadcast": true
   },
   "cancellation": {
     "sigint_timeout_seconds": 10,
@@ -405,6 +407,10 @@ journal; create it only when needed and do not remove the mechanism. Version cha
 and migration procedure are separate from lasting contracts.
 
 ## Orchestration interface and current formats
+
+The read-only `monitor` command projects existing registry and batch
+evidence in an interactive terminal without altering coordination. See
+[task monitor](runtime-monitor.md).
 
 Remove the seven public scripts `run-codex.sh`, `batch.sh`, `task-manager.sh`,
 `manual-task.sh`, `notify-task-done.sh`, `cancel-quota-wait.sh` and `models.sh` from

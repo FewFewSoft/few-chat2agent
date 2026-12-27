@@ -92,6 +92,9 @@ class TaskTests(unittest.TestCase):
     def state(self):
         return json.loads((self.registry / "tasks.json").read_text())["tasks"]
 
+    def active_state(self):
+        return {token: task for token, task in self.state().items() if "finished" not in task}
+
     def registry_module(self):
         from few_chat2agent.coordination import task_registry
 
@@ -233,7 +236,7 @@ class TaskTests(unittest.TestCase):
             (record["kind"], record["stage"], record["process_exit"]),
             ("infrastructure_error", "launch", None),
         )
-        self.assertEqual(self.state(), {})
+        self.assertEqual(self.active_state(), {})
 
     @unittest.skip("Requires verified protected execution profile")
     def test_runner_attempt_signal_and_crash_windows(self):
@@ -322,7 +325,7 @@ class TaskTests(unittest.TestCase):
                             self.assertIsNone(runner.poll())
                             self.assertLess(time.monotonic(), deadline)
                             time.sleep(0.02)
-                        self.assertEqual(self.state(), {})
+                        self.assertEqual(self.active_state(), {})
                         self.assertTrue(
                             receipt.with_name("receipt.json.started").exists()
                         )
@@ -535,7 +538,7 @@ class TaskTests(unittest.TestCase):
                         original.communicate(timeout=5)
                         raise
                 self.assertEqual(original.returncode, 0, errors)
-                self.assertEqual(self.state(), {})
+                self.assertEqual(self.active_state(), {})
 
         check(None)
         with self.subTest(mode="borrowed reservation"):
@@ -1012,6 +1015,9 @@ class TaskTests(unittest.TestCase):
         self.assertRegex(result.stdout, r"🤖 0 ❌ ERROR ChatGPT \[project\] \(\d+s\)")
         self.assertEqual(self.run_task("end", token, "0").returncode, 3)
         self.assertIn("🤖 0 active tasks", self.run_task("status").stdout)
+        self.assertEqual(self.state()[token]["outcome"], "failed")
+        self.assertEqual(self.state()[token]["exit_code"], 7)
+        self.assertIn("finished", self.state()[token])
 
     def test_manual_notice_preserves_absolute_path_and_format(self):
         project = str(self.root / "project with spaces")
@@ -1054,7 +1060,7 @@ class TaskTests(unittest.TestCase):
                 self.assertEqual(
                     notices[0].split("] ", 1)[1], f"🤖 0 {expected}{suffix}"
                 )
-                self.assertEqual(self.state(), {})
+                self.assertEqual(self.active_state(), {})
 
     def test_manual_full_prompt_format(self):
         self.configure("notifications", show_full_prompt=True)
@@ -1114,7 +1120,7 @@ class TaskTests(unittest.TestCase):
             end = self.run_task("end", token, "0")
             self.assertEqual(end.returncode, 0, end.stderr)
             self.assertTrue(end.stdout.endswith(f" | task: {token[:12]}\n"))
-        self.assertEqual(self.state(), {})
+        self.assertEqual(self.active_state(), {})
 
     def test_status_readable_truncation(self):
         self.env["TZ"] = "EST5"
@@ -1149,7 +1155,7 @@ class TaskTests(unittest.TestCase):
         self.assertEqual(
             status.stdout,
             (
-                "🤖 4 active tasks (0 stale)\n\n"
+                "🤖 4 active tasks\n\n"
                 f"{dates[0]} Manual [project]\n  A short task\n"
                 f"{dates[1]} Manual [project]\n  {'x' * 120}\n"
                 f"{dates[2]} Manual [project]\n  {'y' * 120}...\n"
@@ -1171,14 +1177,15 @@ class TaskTests(unittest.TestCase):
                 sorted(int(r.stdout.split("🤖 ")[1].split()[0]) for r in ends),
                 list(range(10, 20)),
             )
-            self.assertEqual(set(self.state()), set(tokens[10:]))
+            self.assertEqual(set(self.active_state()), set(tokens[10:]))
+            self.assertTrue(all('finished' in self.state()[token] for token in tokens[:10]))
             duplicates = list(
                 pool.map(lambda _: self.run_task("end", tokens[10], "0"), range(6))
             )
             self.assertEqual(
                 sorted(r.returncode for r in duplicates), [0, 3, 3, 3, 3, 3]
             )
-            self.assertEqual(len(self.state()), 9)
+            self.assertEqual(len(self.active_state()), 9)
 
     def test_stale_status_readonly_and_cleanup(self):
         token = self.start().stdout.strip()
@@ -1191,7 +1198,7 @@ class TaskTests(unittest.TestCase):
             )
         )
         before = path.read_bytes()
-        self.assertIn("0 active tasks (1 stale)", self.run_task("status").stdout)
+        self.assertEqual("🤖 0 active tasks\n", self.run_task("status").stdout)
         self.assertEqual(path.read_bytes(), before)
         result = self.start()
         self.assertIn("🤖 1 🚀 START", result.stderr)
@@ -1205,7 +1212,7 @@ class TaskTests(unittest.TestCase):
                 dict(type="few-chat2agent.task-registry", version=1, tasks=state)
             )
         )
-        self.assertIn("0 active tasks (1 stale)", self.run_task("status").stdout)
+        self.assertEqual("🤖 0 active tasks\n", self.run_task("status").stdout)
         self.assertIn("🤖 1 🚀 START", self.start().stderr)
 
     def test_mixed_transitions_deliver_in_commit_order(self):
@@ -1215,7 +1222,7 @@ class TaskTests(unittest.TestCase):
 
         def record(directory, state):
             save(directory, state)
-            counts.append(len(state))
+            counts.append(sum('finished' not in task for task in state.values()))
 
         def notify(message, phase, code, **details):
             events.append((phase, message))
@@ -1239,8 +1246,11 @@ class TaskTests(unittest.TestCase):
             count += 1 if phase == "START" else -1
             self.assertEqual(committed_count, count)
             self.assertIn(f"🤖 {count} ", message)
-        self.assertEqual(len(self.state()), 10)
-        self.assertTrue(all(t["mode"] == "Codex" for t in self.state().values()))
+        self.assertEqual(len(self.active_state()), 10)
+        self.assertEqual(len(self.state()), 20)
+        self.assertTrue(
+            all(t["mode"] == "Codex" for t in self.active_state().values())
+        )
 
     def test_corrupt_entries_reject_end_without_mutation(self):
         token = self.start().stdout.strip()
@@ -1346,14 +1356,14 @@ class TaskTests(unittest.TestCase):
                 self.assertIn("✅ END Codex", end.stdout)
                 if path == metadata:
                     self.assertIn(f"session: {session}", end.stdout)
-                self.assertEqual(self.state(), {})
+                self.assertEqual(self.active_state(), {})
 
     def test_end_with_ascii_stdout_does_not_report_registry_failure(self):
         token = self.start().stdout.strip()
         self.env["PYTHONIOENCODING"] = "ascii"
         result = self.run_task("end", token, "0")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.state(), {})
+        self.assertEqual(self.active_state(), {})
 
     def test_reused_pid_and_stale_end(self):
         token = self.start().stdout.strip()
@@ -1364,7 +1374,7 @@ class TaskTests(unittest.TestCase):
                 dict(type="few-chat2agent.task-registry", version=1, tasks=state)
             )
         )
-        self.assertIn("0 active tasks (1 stale)", self.run_task("status").stdout)
+        self.assertEqual("🤖 0 active tasks\n", self.run_task("status").stdout)
         # An END can still finish a stale token until another transition prunes it.
         result = self.run_task("end", token, "0")
         self.assertEqual(result.returncode, 0)
@@ -1453,7 +1463,8 @@ class TaskTests(unittest.TestCase):
         self.assertEqual(os.getcwd(), cwd)
         self.assertIn(token, self.state())
         self.assertEqual(self.run_task("end", token, "0").returncode, 0)
-        self.assertEqual(set(self.state()), {other})
+        self.assertEqual(set(self.active_state()), {other})
+        self.assertEqual(self.state()[token]['outcome'], 'succeeded')
 
     def test_runner_stdin_nvm_exit_and_shared_count(self):
         self.start()
@@ -1491,7 +1502,8 @@ class TaskTests(unittest.TestCase):
         self.assertIn("a task\nsecond line\n", result.stdout)
         self.assertIn("ARGS:exec --color never --model gpt-6.2-sol", result.stdout)
         self.assertIn("--skip-git-repo-check -", result.stdout)
-        self.assertEqual(len(self.state()), 1)
+        self.assertEqual(len(self.active_state()), 1)
+        self.assertEqual(len(self.state()), 2)
 
     def test_live_inspection_requires_tmux(self):
         self.configure("orchestration", live_inspect=True)
@@ -1631,7 +1643,7 @@ class TaskTests(unittest.TestCase):
             inspection,
             f"Read-only inspection: tmux -S {socket} attach -r -t {tmux_session}",
         )
-        self.assertEqual(self.state(), {})
+        self.assertEqual(self.active_state(), {})
         self.assertFalse(Path(socket).parent.exists())
 
     def test_runner_rejects_invalid_resume_arguments(self):
@@ -1731,7 +1743,7 @@ class TaskTests(unittest.TestCase):
                 self.assertIn("ERROR Codex", result.stdout)
                 self.assertNotIn("FEW_CHAT2AGENT_SESSION_ID=", result.stdout)
                 self.assertNotIn(" | session:", result.stdout)
-                self.assertEqual(self.state(), {})
+                self.assertEqual(self.active_state(), {})
 
         # Unknown registry data prevents a new session admission.
         (self.registry / "tasks.json").write_text("corrupt")
@@ -1806,7 +1818,7 @@ class TaskTests(unittest.TestCase):
         self.assertEqual(result.returncode, 143, result.stderr)
         self.assertIn("FEW_CHAT2AGENT_EXIT_CODE=143", result.stdout)
         self.assertIn("🤖 0 ❌ ERROR Codex", result.stdout)
-        self.assertEqual(self.state(), {})
+        self.assertEqual(self.active_state(), {})
         # Unknown registry data prevents admission.
         (self.registry / "tasks.json").write_text("corrupt")
         codex.write_text("#!/bin/bash\ncat\nexit 9\n")
@@ -1859,7 +1871,7 @@ class TaskTests(unittest.TestCase):
         self.assertEqual(result.stderr.count("START Codex"), 1)
         self.assertEqual(result.stdout.count("END Codex"), 1)
         self.assertEqual(result.stdout.count("FEW_CHAT2AGENT_EXIT_CODE=0"), 1)
-        self.assertEqual(self.state(), {})
+        self.assertEqual(self.active_state(), {})
 
     def test_runner_parser_failure_drains_stdout_and_keeps_codex_status(self):
         fixture = self.root / "faults"
@@ -1910,7 +1922,7 @@ class TaskTests(unittest.TestCase):
                 )
                 self.assertEqual(result.stdout.count("FEW_CHAT2AGENT_EXIT_CODE=0"), 1)
                 self.assertEqual(result.stdout.count("END Codex"), 1)
-                self.assertEqual(self.state(), {})
+                self.assertEqual(self.active_state(), {})
 
     @unittest.skipUnless(
         shutil.which("tmux"), "tmux is required for the live integration test"
@@ -1950,7 +1962,7 @@ class TaskTests(unittest.TestCase):
         self.assertTrue(result.stdout.endswith("FEW_CHAT2AGENT_EXIT_CODE=7\n"))
         socket = re.search(r"tmux -S (\S+) attach -r", result.stdout)[1]
         self.assertFalse(Path(socket).parent.exists())
-        self.assertEqual(self.state(), {})
+        self.assertEqual(self.active_state(), {})
 
     def test_runner_cancels_persistent_descendants(self):
         codex = self.root / "codex"
@@ -2008,7 +2020,7 @@ class TaskTests(unittest.TestCase):
                         self.assertEqual(
                             out.count(f"FEW_CHAT2AGENT_EXIT_CODE={128 + number}"), 1
                         )
-                        self.assertEqual(self.state(), {})
+                        self.assertEqual(self.active_state(), {})
                         registry = self.registry_module()
                         deadline = time.monotonic() + 2
                         while (
@@ -2129,7 +2141,7 @@ class TaskTests(unittest.TestCase):
                 timeout=5,
             )
             self.assertEqual((result.returncode, result.stderr), (0, ""))
-            self.assertEqual(self.state(), {})
+            self.assertEqual(self.active_state(), {})
             return result.stdout.splitlines()
 
         for setting in (False, True):
@@ -2228,7 +2240,7 @@ class TaskTests(unittest.TestCase):
             results = list(pool.map(finish, starts))
         self.assertTrue(all(result.returncode == 0 for result in results))
         self.assertTrue(all("75% remaining" in result.stdout for result in results))
-        self.assertEqual(self.state(), {})
+        self.assertEqual(self.active_state(), {})
         record = json.loads((self.registry / "quota.json").read_text())
         self.assertEqual(record["version"], 1)
         self.assertEqual(record["windows"][0][:2], [300, 25])
@@ -2306,7 +2318,7 @@ class TaskTests(unittest.TestCase):
                 self.assertTrue(start.endswith(" | " + model))
                 self.assertEqual(start.count("model:"), 1)
                 self.assertEqual(result.stdout.count("model:"), 1)
-                self.assertEqual(self.state(), {})
+                self.assertEqual(self.active_state(), {})
 
     def test_terminal_payload_owner_and_bell(self):
         from few_chat2agent.notifications import terminal as module

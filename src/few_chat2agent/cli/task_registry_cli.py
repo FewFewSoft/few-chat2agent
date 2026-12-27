@@ -6,6 +6,7 @@ import re
 import shlex
 import sys
 import time
+from functools import partial
 
 from few_chat2agent.config import handoff_config
 from few_chat2agent.coordination.task_registry import (
@@ -21,9 +22,17 @@ from few_chat2agent.coordination.task_registry import (
 from few_chat2agent.system.bundle import public_command
 
 
-def cli_notify(message, phase, code, *, token=None, **details):
+def cli_notify(
+    message, phase, code, *, token=None, bell=True, broadcast=True, **details
+):
     deliver(
-        message, phase, code, sys.stderr if phase == "START" else sys.stdout, **details
+        message,
+        phase,
+        code,
+        sys.stderr if phase == "START" else sys.stdout,
+        bell=bell,
+        broadcast=broadcast,
+        **details,
     )
     if token is not None:
         print(token, flush=True)
@@ -80,13 +89,14 @@ def main(args, *, manual=False, cancel=False):
     elif command == "start" and len(args) in (3, 4, 5):
         pid = int(args[3]) if len(args) >= 4 else None
         resume = args[4] if len(args) == 5 else None
+        notifications = handoff_config.load().notifications
         start(
             args[1],
             args[2],
             pid=pid,
             resume=resume,
-            notify=cli_notify,
-            show_full_prompt=handoff_config.load().notifications.show_full_prompt,
+            notify=partial(cli_notify, broadcast=notifications.broadcast),
+            show_full_prompt=notifications.show_full_prompt,
             inspect_command=os.environ.get("FEW_CHAT2AGENT_INSPECT_COMMAND", "")
             if pid is not None
             else "",
@@ -101,14 +111,19 @@ def main(args, *, manual=False, cancel=False):
         if not re.fullmatch("[0-9]{1,3}", args[2]):
             raise ValueError("Invalid token or exit code")
         try:
+            notifications = handoff_config.load().notifications
             end(
                 args[1],
                 int(args[2]),
                 metadata=args[3] if len(args) == 4 else None,
                 manual=manual,
                 manual_warning=manual and len(args) == 5,
-                quota_enabled=handoff_config.load().notifications.limit_reminder,
-                notify=cli_notify,
+                quota_enabled=notifications.limit_reminder,
+                notify=partial(
+                    cli_notify,
+                    bell=notifications.rings_for_task(),
+                    broadcast=notifications.broadcast,
+                ),
             )
         except UnknownTask as error:
             print(error, file=sys.stderr)
@@ -118,8 +133,8 @@ def main(args, *, manual=False, cancel=False):
         if snapshot is None:
             print("🤖 0 active tasks")
             return 0
-        active, stale_count = snapshot
-        print(f"🤖 {len(active)} active tasks ({stale_count} stale)")
+        active, _ = snapshot
+        print(f"🤖 {len(active)} active tasks")
         if active:
             print()
         for task in active:

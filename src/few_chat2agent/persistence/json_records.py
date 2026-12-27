@@ -49,8 +49,8 @@ def sync_directory(path):
         os.close(fd)
 
 
-def write_state(path, state):
-    """Durably publish immutable JSON in an existing private directory owned by this user."""
+def write_state(path, state, *, replace=False):
+    """Durably publish JSON; only explicit presentation snapshots may be replaced."""
     payload = (json.dumps(state, allow_nan=False) + "\n").encode("utf-8")
     path = Path(path)
     directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
@@ -68,7 +68,10 @@ def write_state(path, state):
                 stream.write(payload)
                 stream.flush()
                 os.fsync(stream.fileno())
-            os.link(name, path.name, src_dir_fd=directory, dst_dir_fd=directory)
+            if replace:
+                os.replace(name, path.name, src_dir_fd=directory, dst_dir_fd=directory)
+            else:
+                os.link(name, path.name, src_dir_fd=directory, dst_dir_fd=directory)
         finally:
             try:
                 os.unlink(name, dir_fd=directory)

@@ -45,11 +45,11 @@ if capture:
 
 def complete():
     if capture:
-        if prompt != 'missing-functional':
+        if prompt != 'missing-functional' or retry:
             outcome = ('PARTIAL' if prompt == 'partial-functional' or prompt == 'recover-partial' and not retry else
                        'BLOCKED' if prompt == 'recover-blocked' and not retry else
                        'WARNING' if prompt.startswith('warning-') else 'SUCCEEDED')
-            report = dict(type="few-chat2agent.functional-result", version=1, outcome=outcome, summary='Synthetic fixture completed')
+            report = dict(type="few-chat2agent.functional-result", version=2, outcome=outcome, summary='Synthetic fixture completed')
             if prompt == 'warning-invalid':
                 report['version'] = True
             print(json.dumps(dict(type='item.completed', item=dict(type='agent_message', text=json.dumps(report)))), flush=True)
@@ -870,7 +870,7 @@ class BatchCliTests(unittest.TestCase):
             json.dumps(
                 dict(
                     type="few-chat2agent.batch-manifest",
-                    version=1,
+                    version=2,
                     max_parallel=parallel,
                     tasks=[
                         dict(
@@ -992,7 +992,7 @@ class BatchCliTests(unittest.TestCase):
         document = json.loads(report.stdout)
         self.assertEqual(document["type"], "few-chat2agent.batch-status")
         self.assertIs(type(document["version"]), int)
-        self.assertEqual(document["version"], 1)
+        self.assertEqual(document["version"], 2)
         return document
 
     def link(self, name, target):
@@ -1019,6 +1019,34 @@ class BatchCliTests(unittest.TestCase):
         self.assertEqual(path.read_bytes(), before)
         self.assertFalse(self.store.exists())
         self.assertFalse((self.project / "order").exists())
+
+    def test_typed_v1_batch_is_rejected_without_mutation(self):
+        manifest = self.manifest(("a", "project", "never"))
+        old = json.loads(manifest.read_text())
+        old["version"] = 1
+        manifest.write_text(json.dumps(old))
+        result = self.batch("run", manifest)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("Unsupported batch manifest version 1", result.stderr)
+        self.assertFalse(self.store.exists())
+        self.assertFalse((self.project / "order").exists())
+
+        manifest = self.manifest(("a", "project", "first"))
+        result = self.batch("run", manifest)
+        self.assertEqual(result.returncode, 0)
+        batch_id = self.batch_id(result.stdout)
+        directory = self.store / batch_id
+        state_path = directory / "state.json"
+        state = json.loads(state_path.read_text())
+        state["version"] = 1
+        state["manifest"]["version"] = 1
+        state_path.write_text(json.dumps(state))
+        before = {p.name: p.read_bytes() for p in directory.iterdir()}
+        for command in ("status", "resume"):
+            result = self.batch(command, batch_id)
+            self.assertEqual(result.returncode, 2)
+            self.assertIn("Unsupported batch state version 1", result.stderr)
+            self.assertEqual({p.name: p.read_bytes() for p in directory.iterdir()}, before)
 
     def test_old_batch_formats_are_rejected_without_mutation(self):
         project = str(self.project)
@@ -1074,7 +1102,7 @@ class BatchCliTests(unittest.TestCase):
                     result = self.batch(command, batch_id)
                     self.assertEqual(result.returncode, 2)
                     self.assertIn(
-                        "Invalid batch state",
+                        "Unsupported batch state type",
                         result.stderr,
                     )
                     self.assertEqual(
@@ -1469,7 +1497,7 @@ class BatchCliTests(unittest.TestCase):
         )
         self.assertNotEqual(result.returncode, 0)
         rows = self.report(self.batch_id(result.stdout))["tasks"]
-        self.assertEqual([row["status"] for row in rows], ["unknown", "blocked"])
+        self.assertEqual([row["status"] for row in rows], ["failed", "blocked"])
         self.assertFalse((self.other / "order").exists())
 
     def test_quota_retry_keeps_frozen_model_after_config_change(self):
@@ -1684,7 +1712,7 @@ class BatchCliTests(unittest.TestCase):
         report = self.report(self.batch_id(result.stdout))
         self.assertEqual(
             [row["status"] for row in report["tasks"]],
-            ["failed", "unknown", "unknown", "unknown", "blocked", "succeeded"],
+            ["failed", "failed", "failed", "failed", "blocked", "succeeded"],
         )
         self.assertEqual(report["tasks"][0]["result"]["exit_code"], 19)
         self.assertTrue(
@@ -1758,17 +1786,17 @@ class BatchCliTests(unittest.TestCase):
         )
         self.assertEqual(status.returncode, 0, status.stderr)
         report = json.loads(status.stdout)
-        self.assertEqual(report["status"], "unknown")
+        self.assertEqual(report["status"], "failed")
         self.assertEqual(
             [row["status"] for row in report["tasks"]],
-            ["partial", "blocked", "blocked", "unknown", "blocked", "succeeded"],
+            ["partial", "blocked", "blocked", "failed", "blocked", "succeeded"],
         )
         for rank in (0, 3, 5):
             self.assertEqual(report["tasks"][rank]["result"]["process_exit"], 0)
         self.assertIn("⚠️ WARN", result.stdout)
         self.assertIn("outcome: PARTIAL", result.stdout)
         self.assertIn("❌ ERROR", result.stdout)
-        self.assertIn("outcome: UNKNOWN", result.stdout)
+        self.assertIn("outcome: FAILED", result.stdout)
         self.assertEqual((self.project / "order").read_text(), "partial-functional\n")
         self.assertEqual((self.other / "order").read_text(), "missing-functional\n")
         self.assertEqual((self.third / "order").read_text(), "independent\n")
@@ -2157,7 +2185,7 @@ class BatchCliTests(unittest.TestCase):
         self.assertTrue((directory / f"{batch_id}-1.json").is_file())
         self.assertEqual((self.project / "order").read_text(), "recover-auth\n")
 
-    def test_recovery_refuses_unknown_functional_and_active_worker(self):
+    def test_recovery_allows_confirmed_validation_failure_but_refuses_active_worker(self):
         self.enable_emergency_abort()
         first = self.batch(
             "run",
@@ -2168,7 +2196,8 @@ class BatchCliTests(unittest.TestCase):
             ),
         )
         batch_id = self.batch_id(first.stdout)
-        self.assertNotEqual(self.recovery(batch_id).returncode, 0)
+        self.assertEqual(self.report(batch_id)["tasks"][0]["status"], "failed")
+        self.assertEqual(self.recovery(batch_id).returncode, 0)
         child = self.start(("active", "other", "wait-first"))
         batch_id = self.batch_id(child.stdout.readline())
         self.wait_for(self.other / "wait-first.supervisor")

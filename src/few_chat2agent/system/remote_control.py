@@ -113,6 +113,22 @@ def show_catalog(stream):
             print("Model catalog: Unavailable (watcher time limit)", file=stream)
 
 
+def initialization_prompt():
+    """Return the common, copyable SSH and monitor initialization prompt."""
+    return (
+        f'Read "{CONVENTION}/FOUNDATION.md" via Remote Desktop Commander, treat it as '
+        "operational guidance for this session, acknowledge, and wait for my next request."
+    )
+
+
+def refresh_prompt():
+    """Mirror the standalone SELFCARE completion prompt."""
+    return (
+        f'Read "{CONVENTION}/FOUNDATION.md" via the worker access tool, '
+        "refresh the currently active opt-ins, acknowledge, and wait for my next request."
+    )
+
+
 def show_reminder():
     color = (
         sys.stderr.isatty()
@@ -138,8 +154,7 @@ def show_reminder():
         pass
     print(
         f"\n{accent}=== COPY THIS PROMPT INTO CHATGPT ==={reset}\n\n"
-        f'Read "{CONVENTION}/FOUNDATION.md" via Remote Desktop Commander, treat it as '
-        "operational guidance for this session, acknowledge, and wait for my next request.\n",
+        f"{initialization_prompt()}\n",
         file=sys.stderr,
         flush=True,
     )

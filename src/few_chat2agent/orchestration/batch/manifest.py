@@ -8,8 +8,12 @@ from few_chat2agent.config import handoff_config
 from few_chat2agent.coordination import resources as resource_policy
 from few_chat2agent.persistence.json_records import read_json, read_text
 
-BATCH_FORMAT_VERSION = 1
+BATCH_FORMAT_VERSION = 2
 MAX_STATE = 16 * 1024 * 1024
+
+
+class IncompatibleBatchVersion(ValueError):
+    """The persisted batch or input manifest uses an unsupported version."""
 
 
 def require_version(manifest, source):
@@ -22,7 +26,7 @@ def require_version(manifest, source):
         )
     version = manifest.get("version")
     if type(version) is not int or version != BATCH_FORMAT_VERSION:
-        raise ValueError(
+        raise IncompatibleBatchVersion(
             f"Unsupported batch {source} version {version!r}; "
             f"only version {BATCH_FORMAT_VERSION} is supported"
         )
@@ -175,10 +179,14 @@ def validate_state(directory, state):
     if (
         not isinstance(state, dict)
         or state.get("type") != "few-chat2agent.batch-state"
-        or type(state.get("version")) is not int
-        or state["version"] != 1
     ):
-        raise ValueError("Invalid batch state")
+        raise ValueError("Unsupported batch state type; expected few-chat2agent.batch-state")
+    version = state.get("version")
+    if type(version) is not int or version != BATCH_FORMAT_VERSION:
+        raise IncompatibleBatchVersion(
+            f"Unsupported batch state version {version!r}; "
+            f"only version {BATCH_FORMAT_VERSION} is supported"
+        )
     require_version(state.get("manifest"), "state")
     if (
         set(state)
@@ -197,8 +205,16 @@ def validate_state(directory, state):
     ):
         raise ValueError("Invalid batch snapshot")
     settings = handoff_config.validate(state["settings"])
-    if handoff_config.serialize(settings) != state["settings"]:
+    frozen = handoff_config.serialize(settings)
+    # Additive presentation settings may be absent from older snapshots.
+    # Do not rewrite their on-disk evidence or accept missing other fields.
+    expected = handoff_config.serialize(settings)
+    for field in ("bell", "broadcast"):
+        if field not in state["settings"].get("notifications", {}):
+            del expected["notifications"][field]
+    if expected != state["settings"]:
         raise ValueError("Incomplete frozen settings")
+    state = dict(state, settings=frozen)
     recovery = state["recovery"]
     if (
         not isinstance(recovery, dict)

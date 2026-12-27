@@ -108,7 +108,7 @@ Adapt these home-relative examples to the VM, explicitly confirm the resolved
 absolute bundle and project paths, and replace the task with the requested work.
 The example uses only the primary project. For each external dependency, pass
 `--repo-ro NAME` or `--repo-rw NAME` before the prompt source, including when
-resuming a session. For a typed version 1 batch manifest, use `repositories_ro` and
+resuming a session. For a typed version 2 batch manifest, use `repositories_ro` and
 `repositories_rw` per task. Use existing directory basenames directly under
 the worker account's HOME and report missing or invalid repositories.
 Nested handoffs must declare modes explicitly and stay within the parent
@@ -166,14 +166,14 @@ Manual and Codex tasks share a per-user active count, displayed after each
 transition: `🤖 1 🚀 START Codex [project] task preview | task: 8e5940bf314a`,
 `🤖 0 ✅ END Codex [project] duration: 42s | task: 8e5940bf314a`, or
 `🤖 0 ❌ ERROR Codex [project] duration: 18s | task: 8e5940bf314a`. Notices have timestamps; manual tasks say
-`Manual`. Zero is always shown. Terminal notices are colored and END rings a bell;
+`Manual`. Zero is always shown. Terminal notices are colored and completion bells follow the configured policy;
 stdout is plain. Labels are sanitized and truncated.
 
 The registry is private under the canonical checkout's `data/tasks/` directory and requires
 Python 3.11 or newer and Linux `/proc`. Registry updates are locked, and
 notification delivery is separately serialized after the registry lock is released.
 Expired manual tasks and unmanaged stale records are excluded and pruned on the next successful transition. Managed executions with unconfirmed termination remain nonterminal and retained even when the supervisor is dead or its PID is reused. Manual tasks can span remote sessions; finish them within 24 hours. `status` is read-only and
-shows active and stale counts plus each active task's local start time, mode,
+shows the active task count plus each active task's local start time, mode,
 project and bounded label. It never monitors tasks or changes services.
 A rejected END preserves other tasks; retry a failed END with the same token.
 An unknown/expired token returns 3; invalid input or registry errors return 2.

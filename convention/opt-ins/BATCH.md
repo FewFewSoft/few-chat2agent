@@ -29,14 +29,14 @@ rules. The batch uses the coding agent’s existing authentication.
 - Propose the batch and obtain explicit approval before launch. Check unique IDs, valid dependencies and acyclicity before approval.
 - Verify `few-chat2agent manual status` succeeds. Use `umask 077` and `mktemp` under `${FEW_CHAT2AGENT_CHECKOUT}/data/manifests/`. Create missing data and manifests directories with mode 0700. Verify both are real directories owned by the launching UID with mode 0700 or stop.
 - Retain generated manifests and prompts privately (0600) for review. Use absolute project and existing prompt paths there. Leave permanent manifests in place. Relative paths resolve from the manifest directory.
-- Set `type` to `few-chat2agent.batch-manifest` and `version` to 1. Use a nonempty task list. Each task needs an existing project, unique `id` and exactly one self-contained `prompt` or UTF-8 `prompt_file` (preferred for long instructions). Prompts freeze at launch. Dependencies do not continue sessions.
+- Set `type` to `few-chat2agent.batch-manifest` and `version` to 2. Use a nonempty task list. Each task needs an existing project, unique `id` and exactly one self-contained `prompt` or UTF-8 `prompt_file` (preferred for long instructions). Prompts freeze at launch. Dependencies do not continue sessions.
 - Follow [FOUNDATION.md](../FOUNDATION.md) for per-task repositories, nested access and write scopes. Omitted scopes or `["/"]` reserve the whole project. Scoped tasks skip Git. Unsupported mounts and filesystems are refused.
 - Default `max_parallel` is 1. Independent compatible tasks may overlap within batch and shared host limits. Direct and batch launchers must agree on capacity per UID and coordination directory or wait.
 
 ```json
 {
   "type": "few-chat2agent.batch-manifest",
-  "version": 1,
+  "version": 2,
   "max_parallel": 2,
   "tasks": [
     {"id": "generate", "project": "./api", "write_scopes": ["/src/api"], "prompt_file": "prompts/generate.txt", "repositories_ro": ["schemas"], "repositories_rw": ["shared-types"]},
@@ -63,7 +63,7 @@ few-chat2agent batch resume <id>
 few-chat2agent batch resume <id> --retry-failed --project /canonical/project
 ```
 
-`status` prints JSON (type `few-chat2agent.batch-status`, version 1) with the overall status and each
+`status` prints JSON (type `few-chat2agent.batch-status`, version 2) with the overall status and each
 task's status, functional outcome, and available receipt and session evidence.
 Verify the report type and strict integer version before relying on its contents.
 It does not start the coding agent. `resume` continues pending admissible tasks, skipping
@@ -109,13 +109,14 @@ Batch state is stored under `${FEW_CHAT2AGENT_CHECKOUT}/data/batches/<id>/`, sep
 | `pending` | Task has not been started. | Resume only when admissible under the rules above. |
 | `partial`, `blocked`, `failed`, `skipped` | Required functional success was not established. | Inspect evidence and partial work; use explicit recovery for eligible failures and preserve skipped or unresolved work. |
 | `aborted` | Task was cancelled or excluded by cancellation. | Preserve partial work; never automatically resume a cancelled batch. |
-| `unknown` | Functional success or technical termination could not be established. | Review receipt and session evidence; maintain protections if termination is uncertain. |
+| `unknown` | Technical execution evidence is unconfirmed or inconsistent. | Review receipt and session evidence; maintain protections if termination is uncertain. |
 | `BUSY` (exit 75) | The diagnostic identifies the conflicting canonical root or coordination scope. | Wait for the competing run to finish. |
 | `UNKNOWN` (exit 76) | The project is fenced or an attempt is inconclusive. | Investigate through authorized interfaces; do not bypass the fence or delete coordination files. |
 
 A zero process exit alone does not release dependencies. The confirmed
-functional result has type `few-chat2agent.functional-result` and version 1 with an outcome and summary; a missing or
-invalid result is insufficient. Only confirmed SUCCEEDED or WARNING outcomes
+functional result has type `few-chat2agent.functional-result` and version 2 with an outcome and summary; UNKNOWN is not an allowed declaration.
+A technically conclusive receipt with missing or invalid functional evidence is
+FAILED; reserve UNKNOWN for uncertain technical evidence. Only confirmed SUCCEEDED or WARNING outcomes
 release dependencies. A WARNING requires all mandatory criteria to be met, with
 nonblocking findings described in the summary. A batch with only accepted
 outcomes returns zero and has status `warning` if any task has warnings. The result is self-reported by the worker,

@@ -8,7 +8,16 @@ from few_chat2agent.system import runtime_context
 
 
 def deliver(
-    message, phase, code, stream, full_prompt=None, reminder=(), inspect_command=""
+    message,
+    phase,
+    code,
+    stream,
+    full_prompt=None,
+    reminder=(),
+    inspect_command="",
+    *,
+    bell=True,
+    broadcast=True,
 ):
     if (runtime := runtime_context.bind()) is not None:
         runtime.check()
@@ -19,6 +28,8 @@ def deliver(
             full_prompt=full_prompt,
             reminder=reminder,
             inspect_command=inspect_command,
+            bell=bell,
+            broadcast=broadcast,
         )
     # Broken stdout or an inaccessible terminal must not roll back a committed END.
     try:
@@ -41,14 +52,31 @@ def deliver(
         if phase == "ERROR" or code != 0
         else "32"
     )
-    bell = "\a" if phase in ("END", "WARNING", "ERROR") else ""
-    payload = f"\r\n{bell}\x1b[1;{color}m{message}\x1b[0m\r\n".encode()
+    prefix = "\a" if bell and phase in ("END", "WARNING", "ERROR") else ""
+    if not broadcast:
+        if prefix:
+            write_terminals(prefix.encode())
+        return
+    payload = f"\r\n{prefix}\x1b[1;{color}m{message}\x1b[0m\r\n".encode()
     if full_prompt is not None:
         payload += full_prompt.encode(errors="surrogateescape")
         if not payload.endswith(b"\n"):
             payload += b"\r\n"
     if reminder:
         payload += ("\r\n".join(reminder) + "\r\n").encode()
+    write_terminals(payload)
+
+
+def ring_completion():
+    """Deliver a batch completion bell without another notice or registry entry."""
+    if runtime_context.bind() is None:
+        try:
+            write_terminals(b"\a")
+        except OSError:
+            pass
+
+
+def write_terminals(payload):
     try:
         entries = os.listdir("/dev/pts")
     except OSError:

@@ -105,6 +105,8 @@ def start(
         task.update(mode="Codex", pid=pid, identity=stamp)
     if scope is not None:
         task.update(scope=scope, batch_id=batch_id)
+    elif batch_id is not None:
+        task["batch_id"] = batch_id
     if supervised:
         if pid is None:
             raise ValueError("A supervised task requires a runner identity")
@@ -164,6 +166,18 @@ def start(
                 token=token,
             )
     return token
+
+
+def completion_outcome(code, cancelled, manual_warning, batch_result):
+    if cancelled:
+        return "cancelled"
+    if manual_warning:
+        return "warning"
+    if code != 0:
+        return "failed"
+    if batch_result is not None:
+        return batch_result.lower()
+    return "succeeded"
 
 
 def end(
@@ -243,13 +257,16 @@ def end(
                 if task.get("abort") and not uncertain:
                     code = 130
                     cancelled = True
-                task.update(exit_code=code, cancelled=cancelled, uncertain=uncertain)
-                if uncertain:
-                    mark_quota_wait_cancelled(task)
-                    state[token] = task
-                elif task.get("scope"):
-                    task["finished"] = time.time()
-                    state[token] = task
+            task.update(exit_code=code, cancelled=cancelled, uncertain=uncertain)
+            if uncertain:
+                mark_quota_wait_cancelled(task)
+            else:
+                task.pop("quota_wait", None)
+                task["finished"] = time.time()
+                task["outcome"] = completion_outcome(
+                    code, cancelled, manual_warning, batch_result
+                )
+            state[token] = task
             elapsed = max(0, int(time.time() - task["started"]))
             save(directory, state)
         if notify is not None:
@@ -322,9 +339,9 @@ def status():
     if not registry_root().exists() and not registry_root().is_symlink():
         return None
     with locked_registry(write=False) as (_, state):
-        current = [task for task in state.values() if retained(task)]
-        active = [task for task in current if "finished" not in task]
-        return active, len(state) - len(current)
+        unfinished = [task for task in state.values() if "finished" not in task]
+        active = [task for task in unfinished if retained(task)]
+        return active, len(unfinished) - len(active)
 
 
 def summary(state, marker, task):

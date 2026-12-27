@@ -14,16 +14,16 @@ FUNCTIONAL_OUTCOMES = frozenset(
         "FAILED",
         "ABORTED",
         "SKIPPED",
-        "UNKNOWN",
     )
 )
 FUNCTIONAL_PROMPT = (
     b"\n\nFor the batch receipt, end your final agent message with only a JSON object "
-    b'of the form {"type":"few-chat2agent.functional-result","version":1,"outcome":"SUCCEEDED","summary":"..."}. '
-    b"Allowed outcomes: SUCCEEDED, WARNING, PARTIAL, BLOCKED, FAILED, ABORTED, SKIPPED, UNKNOWN. "
+    b'of the form {"type":"few-chat2agent.functional-result","version":2,"outcome":"SUCCEEDED","summary":"..."}. '
+    b"Allowed outcomes: SUCCEEDED, WARNING, PARTIAL, BLOCKED, FAILED, ABORTED, SKIPPED. "
     b"Use SUCCEEDED only if all mandatory acceptance criteria are met without material reservations. "
     b"Use WARNING only if all mandatory prerequisites and acceptance criteria are satisfied with nonblocking findings described in the summary. "
     b"Never use WARNING for unmet required work or checks. "
+    b"Use PARTIAL or FAILED when acceptance cannot be confirmed. "
     b"Explain actual work, verification and outstanding limitations in the summary "
     b"(at most 1000 UTF-8 bytes). This is your self-reported result.\n"
 )
@@ -35,7 +35,7 @@ def valid_functional(value):
         and value.keys() == {"type", "version", "outcome", "summary"}
         and value["type"] == "few-chat2agent.functional-result"
         and type(value["version"]) is int
-        and value["version"] == 1
+        and value["version"] == 2
         and isinstance(value["outcome"], str)
         and value["outcome"] in FUNCTIONAL_OUTCOMES
         and isinstance(value["summary"], str)

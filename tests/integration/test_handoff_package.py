@@ -268,7 +268,7 @@ class PublicCliTests(unittest.TestCase):
             json.dumps(
                 {
                     "type": "few-chat2agent.batch-manifest",
-                    "version": 1,
+                    "version": 2,
                     "tasks": [
                         {"id": "fixture", "project": project.name, "prompt": prompt}
                     ],

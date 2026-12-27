@@ -332,6 +332,7 @@ def _run_attempts(
             phase,
             code,
             sys.stdout,
+            broadcast=settings.notifications.broadcast if settings is not None else True,
         )
 
     try:
@@ -456,6 +457,8 @@ def supervise(
             phase,
             code,
             sys.stderr if phase == "START" else sys.stdout,
+            bell=settings.notifications.rings_for_task(in_batch=batch is not None),
+            broadcast=settings.notifications.broadcast,
             **details,
         )
 
@@ -636,7 +639,7 @@ def supervise(
                         batch_result=(
                             result.functional["outcome"]
                             if valid_result(result) and result.functional is not None
-                            else "UNKNOWN"
+                            else "FAILED"
                         )
                         if batch is not None
                         else None,

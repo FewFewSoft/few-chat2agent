@@ -12,14 +12,17 @@ from pathlib import Path
 from few_chat2agent.config import handoff_config
 from few_chat2agent.coordination import emergency_abort, project_lock, task_registry
 from few_chat2agent.integrations.codex.codex_adapter import require_scope_settings
+from few_chat2agent.notifications.terminal import ring_completion
 from few_chat2agent.orchestration.batch import batch_scheduler
 from few_chat2agent.orchestration.batch.manifest import (
+    BATCH_FORMAT_VERSION,
     MAX_STATE,
     parse_manifest,
     union_resources,
     validate_state,
 )
 from few_chat2agent.orchestration.tasks import run_codex
+from few_chat2agent.persistence import batch_execution
 from few_chat2agent.persistence.json_records import (
     read_json,
     read_text,
@@ -85,7 +88,7 @@ def create_batch(manifest, resources, settings=None, cap=None):
     directory.mkdir(mode=0o700)
     state = dict(
         type="few-chat2agent.batch-state",
-        version=1,
+        version=BATCH_FORMAT_VERSION,
         batch_id=batch_id,
         manifest=manifest,
         resources=resources,
@@ -273,6 +276,18 @@ def check_registry_state():
         pass
 
 
+def schedule_with_completion_bell(directory, state, *args, **kwargs):
+    started = batch_execution.begin(directory)
+    code = batch_scheduler.schedule(directory, state, *args, **kwargs)
+    try:
+        batch_execution.finish(directory, started)
+    except (OSError, ValueError) as error:
+        print(f"Batch completion timestamp unavailable: {error}", file=sys.stderr)
+    if state["settings"]["notifications"]["bell"] == "final":
+        ring_completion()
+    return code
+
+
 def execute_batch(directory, manifest, cancelled, recovery=None):
     settings = handoff_config.load()
     if directory is None:
@@ -295,7 +310,7 @@ def execute_batch(directory, manifest, cancelled, recovery=None):
         resources = batch_scheduler.snapshot_resources(manifest, check_project)
         initial = dict(
             type="few-chat2agent.batch-state",
-            version=1,
+            version=BATCH_FORMAT_VERSION,
             settings=handoff_config.serialize(settings),
             batch_id="0" * 32,
             manifest=manifest,
@@ -317,7 +332,7 @@ def execute_batch(directory, manifest, cancelled, recovery=None):
                 directory, state = create_batch(manifest, resources, settings, cap)
                 with batch_supervisor(directory) as batch_fd:
                     print(f"BATCH_ID={directory.name}", flush=True)
-                    return batch_scheduler.schedule(
+                    return schedule_with_completion_bell(
                         directory,
                         state,
                         batch_fd,
@@ -379,7 +394,7 @@ def execute_batch(directory, manifest, cancelled, recovery=None):
                     # and authorization with the reservation held.
                     check_recovery_scope(directory, state, recovery, cap)
                     retries = recovery_attempts(directory, state, recovery)
-                    return batch_scheduler.schedule(
+                    return schedule_with_completion_bell(
                         directory,
                         state,
                         batch_fd,
@@ -391,7 +406,7 @@ def execute_batch(directory, manifest, cancelled, recovery=None):
                         cancelled,
                         retries=retries,
                     )
-                return batch_scheduler.schedule(
+                return schedule_with_completion_bell(
                     directory,
                     state,
                     batch_fd,
