@@ -95,8 +95,8 @@ def main(args, *, manual=False, cancel=False):
             args[2],
             pid=pid,
             resume=resume,
-            notify=partial(cli_notify, broadcast=notifications.broadcast),
-            show_full_prompt=notifications.show_full_prompt,
+            notify=partial(cli_notify, broadcast=notifications.broadcast.enabled),
+            show_full_prompt=notifications.broadcast.show_full_prompt,
             inspect_command=os.environ.get("FEW_CHAT2AGENT_INSPECT_COMMAND", "")
             if pid is not None
             else "",
@@ -118,11 +118,11 @@ def main(args, *, manual=False, cancel=False):
                 metadata=args[3] if len(args) == 4 else None,
                 manual=manual,
                 manual_warning=manual and len(args) == 5,
-                quota_enabled=notifications.limit_reminder,
+                show_quota=notifications.broadcast.show_quota,
                 notify=partial(
                     cli_notify,
                     bell=notifications.rings_for_task(),
-                    broadcast=notifications.broadcast,
+                    broadcast=notifications.broadcast.enabled,
                 ),
             )
         except UnknownTask as error:

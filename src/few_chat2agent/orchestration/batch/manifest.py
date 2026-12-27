@@ -204,17 +204,17 @@ def validate_state(directory, state):
         != state["manifest"]
     ):
         raise ValueError("Invalid batch snapshot")
-    settings = handoff_config.validate(state["settings"])
-    frozen = handoff_config.serialize(settings)
-    # Additive presentation settings may be absent from older snapshots.
-    # Do not rewrite their on-disk evidence or accept missing other fields.
-    expected = handoff_config.serialize(settings)
-    for field in ("bell", "broadcast"):
-        if field not in state["settings"].get("notifications", {}):
-            del expected["notifications"][field]
-    if expected != state["settings"]:
+    raw_settings = state["settings"]
+    if (
+        isinstance(raw_settings, dict)
+        and raw_settings.get("type") == handoff_config.DEFAULTS["type"]
+        and type(raw_settings.get("version")) is int
+        and raw_settings["version"] != handoff_config.DEFAULTS["version"]
+    ):
+        raise IncompatibleBatchVersion("Unsupported frozen configuration version")
+    settings = handoff_config.validate(raw_settings)
+    if handoff_config.serialize(settings) != raw_settings:
         raise ValueError("Incomplete frozen settings")
-    state = dict(state, settings=frozen)
     recovery = state["recovery"]
     if (
         not isinstance(recovery, dict)
@@ -226,7 +226,7 @@ def validate_state(directory, state):
         or type(recovery["capture_metadata"]) is not bool
         or type(recovery["host_cap"]) is not int
         or recovery["host_cap"] != settings.orchestration.host_max_parallel
-        or recovery["capture_metadata"] != settings.notifications.capture_metadata
+        or recovery["capture_metadata"] != settings.codex.capture_metadata
         or not isinstance(recovery["model_explicit"], list)
         or any(
             not isinstance(key, str) or key not in dict(settings.codex.options())

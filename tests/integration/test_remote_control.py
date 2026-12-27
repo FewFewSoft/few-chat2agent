@@ -342,7 +342,7 @@ if module == 'few_chat2agent.system.agent_ancestry' or 'remote-control' in argv:
             json.dumps(
                 {
                     "type": "few-chat2agent.config",
-                    "version": 1,
+                    "version": 2,
                     "desktop_commander": {"readiness_probe": str(self.bin / "probe")},
                 }
             )
@@ -353,7 +353,7 @@ if module == 'few_chat2agent.system.agent_ancestry' or 'remote-control' in argv:
             json.dumps(
                 {
                     "type": "few-chat2agent.config",
-                    "version": 1,
+                    "version": 2,
                     "desktop_commander": {"readiness_probe": "relative"},
                 }
             )

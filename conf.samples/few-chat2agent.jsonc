@@ -2,7 +2,7 @@
   // Copy to conf/few-chat2agent.jsonc to customize. Partial overrides require type and version.
   // UTF-8 JSON with comments, no trailing commas, maximum 64 KiB; unknown fields are rejected.
   "type": "few-chat2agent.config",
-  "version": 1,
+  "version": 2,
   "agents": {
     "codex": {
       // Both model and effort may be null for native selection; null effort alone delegates effort.
@@ -16,6 +16,8 @@
       "model_verbosity": "medium",
       // Color: auto, always, never. Always conflicts with capture_metadata.
       "color": "never",
+      // Disabling capture prevents verified session resume, quota recovery, and batch functional success.
+      "capture_metadata": true,
       // Native argv tokens, no shell. Choose native sandbox/approval options explicitly.
       // Required for restricted write scopes; never added based on repository detection.
       "extra_args": ["--skip-git-repo-check"],
@@ -48,16 +50,16 @@
     "live_inspect": true
   },
   "notifications": {
-    "show_full_prompt": true,
-    // Disabling capture prevents verified session resume, quota recovery, and batch functional success.
-    "capture_metadata": true,
-    "limit_reminder": true,
-    // Terminal completion BEL: all = every task (including batch tasks);
-    // final = standalone/inline tasks and overall batch completion; none = silent.
+    // all = every task; final = standalone/inline and overall batch; none = silent.
     "bell": "final",
-    // Copy visual notices to all accessible same-user terminals.
-    // Bell delivery and command output are independent.
-    "broadcast": true
+    "broadcast": {
+      // Copy visual notices to all accessible same-user terminals.
+      // Bell delivery and command output are independent.
+      "enabled": true,
+      "show_full_prompt": true,
+      // Display quota reminders; quota collection for the monitor is independent.
+      "show_quota": true
+    }
   },
   // Non-negative seconds before escalating cancellation signals.
   "cancellation": {"sigint_timeout_seconds": 10, "sigterm_timeout_seconds": 5},

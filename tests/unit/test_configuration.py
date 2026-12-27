@@ -9,7 +9,7 @@ from few_chat2agent.config import handoff_config as config
 
 class ConfigurationTests(unittest.TestCase):
     def test_sections_and_frozen_defaults(self):
-        settings = config.parse('{"type": "few-chat2agent.config", "version": 1}')
+        settings = config.parse('{"type": "few-chat2agent.config", "version": 2}')
         self.assertEqual(config.serialize(settings), config.DEFAULTS)
         self.assertEqual(settings.orchestration.host_max_parallel, 8)
         self.assertEqual(settings.codex.model, "gpt-6.2-sol")
@@ -26,7 +26,7 @@ class ConfigurationTests(unittest.TestCase):
                 settings = config.validate(
                     {
                         "type": "few-chat2agent.config",
-                        "version": 1,
+                        "version": 2,
                         "notifications": {"bell": mode},
                     }
                 )
@@ -40,37 +40,64 @@ class ConfigurationTests(unittest.TestCase):
                 config.validate(
                     {
                         "type": "few-chat2agent.config",
-                        "version": 1,
+                        "version": 2,
                         "notifications": {"bell": mode},
                     }
                 )
 
     def test_broadcast_is_a_boolean_defaulting_to_true(self):
-        self.assertTrue(config.Settings().notifications.broadcast)
+        self.assertTrue(config.Settings().notifications.broadcast.enabled)
         for value in (False, True):
             settings = config.validate(
-                {"type": "few-chat2agent.config", "version": 1,
-                 "notifications": {"broadcast": value}}
+                {"type": "few-chat2agent.config", "version": 2,
+                 "notifications": {"broadcast": {"enabled": value}}}
             )
-            self.assertIs(settings.notifications.broadcast, value)
+            self.assertIs(settings.notifications.broadcast.enabled, value)
         for value in (0, "false", None):
             with self.assertRaises(ValueError):
                 config.validate(
-                    {"type": "few-chat2agent.config", "version": 1,
-                     "notifications": {"broadcast": value}}
+                    {"type": "few-chat2agent.config", "version": 2,
+                     "notifications": {"broadcast": {"enabled": value}}}
                 )
+
+    def test_broadcast_options_are_separate_from_bell_and_capture(self):
+        raw = {
+            "type": "few-chat2agent.config",
+            "version": 2,
+            "agents": {"codex": {"capture_metadata": False, "color": "always"}},
+            "notifications": {
+                "bell": "all",
+                "broadcast": {
+                    "enabled": False, "show_full_prompt": False, "show_quota": False,
+                },
+            },
+        }
+        settings = config.validate(raw)
+        self.assertFalse(settings.codex.capture_metadata)
+        self.assertNotIn("capture_metadata", dict(settings.codex.options()))
+        self.assertTrue(settings.notifications.rings_for_task(in_batch=True))
+        self.assertFalse(settings.notifications.broadcast.enabled)
+        self.assertFalse(settings.notifications.broadcast.show_full_prompt)
+        self.assertFalse(settings.notifications.broadcast.show_quota)
+        for old in (
+            {"broadcast": False}, {"capture_metadata": False},
+            {"limit_reminder": False}, {"monitor": {}},
+            {"broadcast": {"bell": "all"}}, {"broadcast": {"show_quota": 1}},
+        ):
+            with self.subTest(old=old), self.assertRaises(ValueError):
+                config.validate(dict(raw, notifications=old))
 
     def test_unpublished_completion_bell_key_is_rejected(self):
         with self.assertRaises(ValueError):
             config.validate(
                 {
                     "type": "few-chat2agent.config",
-                    "version": 1,
+                    "version": 2,
                     "notifications": {"completion_bell": "batch"},
                 }
             )
 
-    def test_batch_snapshot_allows_only_missing_presentation_settings(self):
+    def test_batch_snapshot_requires_current_complete_settings(self):
         from copy import deepcopy
 
         from few_chat2agent.orchestration.batch import manifest
@@ -107,44 +134,44 @@ class ConfigurationTests(unittest.TestCase):
             manifest.require_version(dict(state["manifest"], version=1), "manifest")
         with self.assertRaisesRegex(ValueError, "Unsupported batch state version 1"):
             manifest.validate_state(directory, dict(state, version=1))
+        self.assertEqual(manifest.validate_state(directory, state), state)
         old = deepcopy(state)
-        del old["settings"]["notifications"]["bell"]
-        del old["settings"]["notifications"]["broadcast"]
-        self.assertEqual(manifest.validate_state(directory, old), state)
-        self.assertNotIn("bell", old["settings"]["notifications"])
-        self.assertNotIn("broadcast", old["settings"]["notifications"])
-        del old["settings"]["notifications"]["limit_reminder"]
-        with self.assertRaisesRegex(ValueError, "Incomplete frozen settings"):
+        old["settings"]["version"] = 1
+        with self.assertRaises(manifest.IncompatibleBatchVersion):
             manifest.validate_state(directory, old)
+        incomplete = deepcopy(state)
+        del incomplete["settings"]["notifications"]["broadcast"]["show_quota"]
+        with self.assertRaisesRegex(ValueError, "Incomplete frozen settings"):
+            manifest.validate_state(directory, incomplete)
 
     def test_comments_and_strings(self):
         settings = config.parse("""{
             // Single line
-            "type": "few-chat2agent.config", "version": 1, /* multiple
+            "type": "few-chat2agent.config", "version": 2, /* multiple
             lines */
             "desktop_commander": {"readiness_probe": "/tmp/a//b/*c*/\\\"d"}
         }""")
         self.assertEqual(settings.desktop_commander.readiness_probe, '/tmp/a//b/*c*/"d')
-        self.assertTrue(settings.notifications.capture_metadata)
+        self.assertTrue(settings.codex.capture_metadata)
 
     def test_strict_json(self):
         invalid = (
-            '{"type":"few-chat2agent.config","version":1,}',
+            '{"type":"few-chat2agent.config","version":2,}',
             "{version:2}",
             "{'version':2}",
-            '{"type":"few-chat2agent.config","version":1,"type":"few-chat2agent.config","version":1}',
-            '{"type":"few-chat2agent.config","version":1} /*',
-            '{"type":"few-chat2agent.config","version":1,"unknown":null}',
+            '{"type":"few-chat2agent.config","version":2,"type":"few-chat2agent.config","version":2}',
+            '{"type":"few-chat2agent.config","version":2} /*',
+            '{"type":"few-chat2agent.config","version":2,"unknown":null}',
             '{"version":true}',
-            '{"type":"few-chat2agent.config","version":1,"cancellation":{"sigterm_timeout_seconds":NaN}}',
-            '{"type":"few-chat2agent.config","version":1,"cancellation":{"sigterm_timeout_seconds":Infinity}}',
-            '{"type":"few-chat2agent.config","version":1,"cancellation":{"sigterm_timeout_seconds":-Infinity}}',
-            '{"type":"few-chat2agent.config","version":1,"codex":{"sandbox":null}}',
-            '{"type":"few-chat2agent.config","version":1,"agents":{"codex":{"model":null}}}',
-            '{"type":"few-chat2agent.config","version":1,"notifications":{"capture_metadata":1}}',
-            '{"type":"few-chat2agent.config","version":1,"orchestration":{"host_max_parallel":0}}',
-            '{"type":"few-chat2agent.config","version":1,"agents":{"codex":{"color":"always"}}}',
-            '{"type":"few-chat2agent.config","version":1,"orchestration":{"host_max_parallel":1/*x*/2}}',
+            '{"type":"few-chat2agent.config","version":2,"cancellation":{"sigterm_timeout_seconds":NaN}}',
+            '{"type":"few-chat2agent.config","version":2,"cancellation":{"sigterm_timeout_seconds":Infinity}}',
+            '{"type":"few-chat2agent.config","version":2,"cancellation":{"sigterm_timeout_seconds":-Infinity}}',
+            '{"type":"few-chat2agent.config","version":2,"codex":{"sandbox":null}}',
+            '{"type":"few-chat2agent.config","version":2,"agents":{"codex":{"model":null}}}',
+            '{"type":"few-chat2agent.config","version":2,"agents":{"codex":{"capture_metadata":1}}}',
+            '{"type":"few-chat2agent.config","version":2,"orchestration":{"host_max_parallel":0}}',
+            '{"type":"few-chat2agent.config","version":2,"agents":{"codex":{"color":"always"}}}',
+            '{"type":"few-chat2agent.config","version":2,"orchestration":{"host_max_parallel":1/*x*/2}}',
         )
         for raw in invalid:
             with self.subTest(raw=raw), self.assertRaises(ValueError):
@@ -152,7 +179,7 @@ class ConfigurationTests(unittest.TestCase):
 
     def test_explicit_native_defaults(self):
         settings = config.parse(
-            '{"type":"few-chat2agent.config","version":1,"agents":{"codex":{"model":null,"model_reasoning_effort":null}}}'
+            '{"type":"few-chat2agent.config","version":2,"agents":{"codex":{"model":null,"model_reasoning_effort":null}}}'
         )
         self.assertIsNone(settings.codex.model)
         self.assertIsNone(settings.codex.model_reasoning_effort)
@@ -160,7 +187,7 @@ class ConfigurationTests(unittest.TestCase):
         explicit_model = config.validate(
             {
                 "type": "few-chat2agent.config",
-                "version": 1,
+                "version": 2,
                 "agents": {
                     "codex": {"model": "fixture", "model_reasoning_effort": None}
                 },
@@ -183,7 +210,7 @@ class ConfigurationTests(unittest.TestCase):
         settings = config.validate(
             {
                 "type": "few-chat2agent.config",
-                "version": 1,
+                "version": 2,
                 "agents": {
                     "codex": {"model_catalog": {"cache_hours": 2}, "extra_args": []}
                 },
@@ -204,7 +231,7 @@ class ConfigurationTests(unittest.TestCase):
             {"type": "few-chat2agent.config"},
             {"type": "few-chat2agent.batch-state", "version": 2},
             {"type": "few-chat2agent.config", "version": True},
-            {"type": "few-chat2agent.config", "version": 2},
+            {"type": "few-chat2agent.config", "version": 1},
         ):
             with self.subTest(fields=fields), self.assertRaises(ValueError):
                 config.validate(fields)
@@ -216,7 +243,7 @@ class ConfigurationTests(unittest.TestCase):
             return config.validate(
                 {
                     "type": "few-chat2agent.config",
-                    "version": 1,
+                    "version": 2,
                     "agents": {"codex": {"extra_args": args}},
                 }
             )

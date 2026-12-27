@@ -68,7 +68,7 @@ def recovery_snapshot(settings, cap):
         type="few-chat2agent.batch-recovery-settings",
         version=1,
         host_cap=cap,
-        capture_metadata=settings.notifications.capture_metadata,
+        capture_metadata=settings.codex.capture_metadata,
         model_explicit=list(settings.explicit),
     )
 

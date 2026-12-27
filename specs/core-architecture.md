@@ -290,7 +290,7 @@ test context imposes its own conf directory. UTF-8 JSONC: strict JSON with // an
 /* ... */ comments outside strings, without trailing commas or JSON5 extensions;
 maximum raw size 64 KiB, reject duplicates, unknown fields, invalid types, NaN/Infinity
 and unsafe links. Comments do not affect values. The file must contain
-`type: "few-chat2agent.config"` and `version: 1` (strict integer) even for a partial
+`type: "few-chat2agent.config"` and `version: 2` (strict integer) even for a partial
 override. Single structure; only the current file is read. Other filenames are
 ignored regardless of their presence or contents. Missing file: Python defaults; partial
 file: merge sections then strict validation. Never automatically modify user
@@ -305,7 +305,7 @@ settings or values. One configuration file. Options are structured:
 ```jsonc
 {
   "type": "few-chat2agent.config",
-  "version": 1,
+  "version": 2,
   "agents": {
     "codex": {
       "model": "gpt-6.2-sol",
@@ -313,6 +313,7 @@ settings or values. One configuration file. Options are structured:
       "model_reasoning_summary": "auto",
       "model_verbosity": "medium",
       "color": "never",
+      "capture_metadata": true,
       "extra_args": ["--skip-git-repo-check"],
       "model_catalog": {"cache_hours": 24}
     }
@@ -324,11 +325,12 @@ settings or values. One configuration file. Options are structured:
     "live_inspect": true
   },
   "notifications": {
-    "show_full_prompt": true,
-    "capture_metadata": true,
-    "limit_reminder": true,
     "bell": "final",
-    "broadcast": true
+    "broadcast": {
+      "enabled": true,
+      "show_full_prompt": true,
+      "show_quota": true
+    }
   },
   "cancellation": {
     "sigint_timeout_seconds": 10,

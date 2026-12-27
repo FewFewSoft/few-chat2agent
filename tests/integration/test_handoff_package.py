@@ -163,12 +163,10 @@ class PublicCliTests(unittest.TestCase):
             json.dumps(
                 {
                     "type": "few-chat2agent.config",
-                    "version": 1,
+                    "version": 2,
                     "orchestration": {"live_inspect": False},
-                    "notifications": {
-                        "capture_metadata": False,
-                        "limit_reminder": False,
-                    },
+                    "agents": {"codex": {"capture_metadata": False}},
+                    "notifications": {"broadcast": {"show_quota": False}},
                 }
             )
         )
@@ -477,7 +475,7 @@ class PublicCliTests(unittest.TestCase):
                 json.dumps(
                     {
                         "type": "few-chat2agent.config",
-                        "version": 1,
+                        "version": 2,
                         "agents": {"codex": {"model": "fixture-model"}},
                     }
                 )

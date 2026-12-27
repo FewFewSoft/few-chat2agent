@@ -44,6 +44,7 @@ class WarningTests(unittest.TestCase):
         for target, name, value in (
             (task_registry, "transition", transition),
             (task_registry, "save", Mock()),
+            (task_registry, "refresh_quota", Mock(return_value=("fixture quota",))),
             (
                 task_registry,
                 "time",
@@ -55,7 +56,7 @@ class WarningTests(unittest.TestCase):
                 "load",
                 lambda: SimpleNamespace(
                     notifications=task_registry_cli.handoff_config.NotificationSettings(
-                        limit_reminder=False
+                        broadcast=task_registry_cli.handoff_config.BroadcastSettings(show_quota=False)
                     )
                 ),
             ),
@@ -203,7 +204,7 @@ class WarningTests(unittest.TestCase):
             )
             settings = task_registry_cli.handoff_config.Settings(
                 notifications=task_registry_cli.handoff_config.NotificationSettings(
-                    bell=mode, limit_reminder=False
+                    bell=mode, broadcast=task_registry_cli.handoff_config.BroadcastSettings(show_quota=False)
                 )
             )
             with patch.object(
@@ -254,6 +255,35 @@ class WarningTests(unittest.TestCase):
         ):
             terminal.ring_completion()
             write.assert_not_called()
+
+    def test_quota_collection_is_independent_of_notification_preferences(self):
+        for notify, show_quota, mode, uncertain in (
+            (Mock(), False, "Codex", False),
+            (Mock(), True, "Codex", False),
+            (None, False, "Codex", False),
+            (Mock(), True, "Manual", False),
+            (Mock(), True, "Codex", True),
+        ):
+            with self.subTest(show_quota=show_quota, mode=mode, uncertain=uncertain):
+                self.state[TOKEN] = dict(
+                    mode=mode, started=100, project="fixture", label="work",
+                    pid=42, identity=["fixture", "1"],
+                )
+                task_registry.refresh_quota.reset_mock()
+                with (
+                    patch.object(task_registry.os, "getpid", return_value=42),
+                    patch.object(task_registry, "stale", return_value=False),
+                ):
+                    task_registry.end(
+                        TOKEN, 0, notify=notify, show_quota=show_quota, uncertain=uncertain
+                    )
+                collected = mode == "Codex" and not uncertain
+                self.assertEqual(task_registry.refresh_quota.call_count, int(collected))
+                if notify is not None:
+                    self.assertEqual(
+                        notify.call_args.kwargs["reminder"],
+                        ("fixture quota",) if show_quota and collected else (),
+                    )
 
     def test_batch_notice_classification_preserves_native_code(self):
         for outcome, code, phase, marker in [

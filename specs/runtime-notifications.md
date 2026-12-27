@@ -63,7 +63,7 @@ completion is a bare BEL on the same terminal channel, not an extra task
 notice or a change to the registry, result or exit status. The selected policy
 is frozen with the batch settings.
 
-`notifications.broadcast` (boolean, default true) controls the visual copy
+`notifications.broadcast.enabled` (boolean, default true) controls the visual copy
 to same-user terminals. When false, command output and registry transitions
 remain unchanged, and the configured bell is still sent as a bare BEL when
 applicable. The batch freezes this setting at launch as well.
@@ -124,7 +124,7 @@ remove registry files while tasks run. Crashes after an atomic state commit may
 lose a notification, and SIGKILL can prevent the supervisor from sending END. Terminal
 delivery is best effort; use task output and confirmed functional evidence to assess success. An uncertain managed termination emits UNKNOWN instead of END or ERROR.
 
-With `notifications.show_full_prompt` enabled (the default), START shows
+With `notifications.broadcast.show_full_prompt` enabled (the default), START shows
 only the START header on the first line and the full task prompt below it in
 the SSH terminal. The prompt keeps its line breaks and backslashes and is
 written as plain text. The registry stores only the bounded label. When disabled, START shows the single-line preview of up to 120 characters, with `...` when truncated. Full prompts can contain sensitive text; do not include secrets in tasks.
@@ -137,7 +137,7 @@ duration, the task identifier, and any available `model:`, `tokens:` and
 field comes from the session reported by Codex. By default
 the runner uses `codex exec --json` when supported and streams completed agent messages and
 errors. Capture failures are reported separately and preserve the Codex exit
-status. Set `notifications.capture_metadata` to false to disable capture and use the
+status. Set `agents.codex.capture_metadata` to false to disable capture and use the
 usual Codex tool and progress display. The token count
 adds input and output from the completed turn, with cached input already
 included. Notifications show one concise model field, for example
@@ -155,7 +155,7 @@ configured/observed records with provenance internally; see
 [model catalog](integration-models.md). A first-turn observation never proves
 an unobserved resumed turn. Failed or interrupted runs can have partial metadata.
 
-When `notifications.limit_reminder` is true (default), append a quota reminder to Codex END and ERROR notices on stdout and the same terminals. The reminder shows the age of the newest trustworthy
+Collect quota evidence on every confirmed Codex task completion, independently of notification delivery or preferences. The monitor has no configuration section and reads the available cache without collecting. When `notifications.broadcast.show_quota` is true (default), append a quota reminder to Codex completion notices on stdout and the same terminals; false suppresses only the reminder. The reminder shows the age of the newest trustworthy
 snapshot found, for example `Usage snapshot: 2m ago`. Snapshots at least
 15 minutes old are marked stale. A snapshot is marked expired as soon as any of its documented windows has reset.
 Stale and expired reminders show only age and status, never old percentages.

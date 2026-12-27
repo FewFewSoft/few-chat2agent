@@ -180,12 +180,36 @@ def completion_outcome(code, cancelled, manual_warning, batch_result):
     return "succeeded"
 
 
+def refresh_quota(codex_cwd):
+    """Refresh shared operating data independently of notification delivery."""
+    try:
+        from few_chat2agent.integrations.codex.quota_display import quota_reminder
+
+        home = Path(
+            os.environ.get("CODEX_HOME") or Path.home() / ".codex"
+        ).expanduser()
+        if codex_cwd is not None:
+            home = codex_cwd / home
+        home = home.absolute()
+        with registry_directory(write=True) as cache_dir:
+            cache_lock = checked_open(cache_dir, "quota.lock", os.O_RDWR, create=True)
+            try:
+                fcntl.flock(cache_lock, fcntl.LOCK_EX)
+                cache = Path(f"/proc/self/fd/{cache_dir}/quota.json")
+                return quota_reminder(home, cache)
+            finally:
+                os.close(cache_lock)
+    except Exception:
+        # Optional session data must never prevent END delivery.
+        return ("Codex usage: unavailable",)
+
+
 def end(
     token,
     code,
     *,
     metadata=None,
-    quota_enabled=False,
+    show_quota=True,
     notify=None,
     codex_cwd=None,
     cancelled=False,
@@ -201,7 +225,6 @@ def end(
     if code > 255:
         raise ValueError("Exit code must be 0..255")
     fields = []
-    quota_home = None
     if notify is not None:
         if metadata:
             from few_chat2agent.integrations.codex.codex_notice import notice_fields
@@ -211,16 +234,6 @@ def end(
             from few_chat2agent.config.handoff_config import model_summary
 
             fields.insert(0, model_summary(model_record))
-        if quota_enabled:
-            try:
-                quota_home = Path(
-                    os.environ.get("CODEX_HOME") or Path.home() / ".codex"
-                ).expanduser()
-                if codex_cwd is not None:
-                    quota_home = codex_cwd / quota_home
-                quota_home = quota_home.absolute()
-            except (OSError, RuntimeError, ValueError):
-                pass
 
     with ExitStack() as delivery:
         with transition(notify, delivery) as (directory, state):
@@ -269,6 +282,11 @@ def end(
             state[token] = task
             elapsed = max(0, int(time.time() - task["started"]))
             save(directory, state)
+        reminder = (
+            refresh_quota(codex_cwd)
+            if task["mode"] == "Codex" and not uncertain
+            else ()
+        )
         if notify is not None:
             duration = format_duration(elapsed)
             phase = "UNKNOWN" if uncertain else "END"
@@ -303,33 +321,11 @@ def end(
                 None, "SUCCEEDED"
             ):
                 suffix += f" | outcome: {batch_result}"
-            reminder = ()
-            if quota_enabled and task["mode"] == "Codex" and not uncertain:
-                reminder = ("Codex usage: unavailable",)
-                if quota_home is not None:
-                    try:
-                        from few_chat2agent.integrations.codex.quota_display import (
-                            quota_reminder,
-                        )
-
-                        with registry_directory(write=True) as cache_dir:
-                            cache_lock = checked_open(
-                                cache_dir, "quota.lock", os.O_RDWR, create=True
-                            )
-                            try:
-                                fcntl.flock(cache_lock, fcntl.LOCK_EX)
-                                cache = Path(f"/proc/self/fd/{cache_dir}/quota.json")
-                                reminder = quota_reminder(quota_home, cache)
-                            finally:
-                                os.close(cache_lock)
-                    except Exception:
-                        # Optional session data must never prevent END delivery.
-                        pass
             notify(
                 summary(state, marker, task) + suffix,
                 phase,
                 code,
-                reminder=reminder,
+                reminder=reminder if show_quota else (),
             )
     return code
 

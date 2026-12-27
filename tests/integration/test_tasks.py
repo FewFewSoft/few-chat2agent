@@ -59,7 +59,7 @@ class TaskTests(unittest.TestCase):
         git.chmod(0o700)
         self.env["PATH"] = str(self.root) + ":" + self.env["PATH"]
         self.configure("orchestration", live_inspect=False)
-        self.configure("notifications", show_full_prompt=False, limit_reminder=False)
+        self.configure("broadcast", show_full_prompt=False, show_quota=False)
 
     def configure(self, section, **values):
         path = self.bundle.parent / "conf/few-chat2agent.jsonc"
@@ -67,10 +67,12 @@ class TaskTests(unittest.TestCase):
         config = (
             json.loads(path.read_text())
             if path.exists()
-            else {"type": "few-chat2agent.config", "version": 1}
+            else {"type": "few-chat2agent.config", "version": 2}
         )
         if section == "codex":
             config.setdefault("agents", {}).setdefault("codex", {}).update(values)
+        elif section == "broadcast":
+            config.setdefault("notifications", {}).setdefault("broadcast", {}).update(values)
         else:
             config.setdefault(section, {}).update(values)
         path.write_text(json.dumps(config))
@@ -116,7 +118,7 @@ class TaskTests(unittest.TestCase):
         codex.write_text(f"#!{sys.executable}\n" + body)
         codex.chmod(0o755)
         self.env.update(PATH=f"{self.root}:{self.env['PATH']}")
-        self.configure("notifications", capture_metadata=False)
+        self.configure("codex", capture_metadata=False)
 
     def attempt_runner(self):
         state = tempfile.TemporaryDirectory()
@@ -1063,7 +1065,7 @@ class TaskTests(unittest.TestCase):
                 self.assertEqual(self.active_state(), {})
 
     def test_manual_full_prompt_format(self):
-        self.configure("notifications", show_full_prompt=True)
+        self.configure("broadcast", show_full_prompt=True)
         label = "Short manual task\nwith details"
         result = self.start(label)
         self.assertRegex(result.stderr, r"🚀 START ChatGPT \[project\]\n$")
@@ -1162,7 +1164,7 @@ class TaskTests(unittest.TestCase):
                 f"{dates[3]} Codex [other]\n  Codex task\n"
             ),
         )
-        self.configure("notifications", show_full_prompt=True)
+        self.configure("broadcast", show_full_prompt=True)
         self.assertEqual(self.run_task("status").stdout, status.stdout)
 
     def test_concurrent_start_end_and_duplicate(self):
@@ -1987,7 +1989,7 @@ class TaskTests(unittest.TestCase):
         for live, number in cases:
             with self.subTest(live=live, signal=number):
                 self.configure("orchestration", live_inspect=live == "1")
-                self.configure("notifications", capture_metadata=False)
+                self.configure("codex", capture_metadata=False)
                 pid_file.unlink(missing_ok=True)
                 with subprocess.Popen(
                     [
@@ -2146,12 +2148,13 @@ class TaskTests(unittest.TestCase):
 
         for setting in (False, True):
             with self.subTest(setting=setting):
-                self.configure("notifications", limit_reminder=setting)
+                self.configure("broadcast", show_quota=setting)
                 lines = finish_codex()
                 self.assertRegex(
                     lines[0], r"END Codex \[p\] duration: \d+s \| task: [0-9a-f]{12}$"
                 )
                 self.assertEqual(len(lines), 4 if setting else 1)
+                self.assertTrue((self.registry / "quota.json").is_file())
                 if setting:
                     self.assertRegex(lines[1], r"Usage snapshot: \d+s ago")
                     self.assertIn("87.5% remaining", lines[2])
@@ -2209,7 +2212,7 @@ class TaskTests(unittest.TestCase):
         self.assertEqual(reminder(120), ("Codex usage: unavailable",))
 
     def test_concurrent_codex_ends_share_quota_cache(self):
-        self.configure("notifications", limit_reminder=True)
+        self.configure("broadcast", show_quota=True)
         self.write_quota_session(
             "rollout.jsonl",
             [self.quota_event(datetime.now(UTC) - timedelta(seconds=5))],

@@ -198,10 +198,12 @@ class BatchCliTests(unittest.TestCase):
         config = (
             json.loads(path.read_text())
             if path.exists()
-            else {"type": "few-chat2agent.config", "version": 1}
+            else {"type": "few-chat2agent.config", "version": 2}
         )
         if section == "codex":
             config.setdefault("agents", {}).setdefault("codex", {}).update(values)
+        elif section == "broadcast":
+            config.setdefault("notifications", {}).setdefault("broadcast", {}).update(values)
         else:
             config.setdefault(section, {}).update(values)
         path.write_text(json.dumps(config))
@@ -1489,7 +1491,7 @@ class BatchCliTests(unittest.TestCase):
         self.assertEqual(self.manual("project").returncode, 76)
 
     def test_capture_disabled_cannot_confirm_batch_success(self):
-        self.configure("notifications", capture_metadata=False)
+        self.configure("codex", capture_metadata=False)
         self.env["FEW_CHAT2AGENT_NOTIFY_METADATA"] = "1"
         result = self.batch(
             "run",
@@ -2159,9 +2161,9 @@ class BatchCliTests(unittest.TestCase):
         self.configure("orchestration", host_max_parallel=1)
         self.assertNotEqual(self.recovery(batch_id, projects=roots).returncode, 0)
         self.configure("orchestration", host_max_parallel=2)
-        self.configure("notifications", capture_metadata=False)
+        self.configure("codex", capture_metadata=False)
         self.assertNotEqual(self.recovery(batch_id, projects=roots).returncode, 0)
-        self.configure("notifications", capture_metadata=True)
+        self.configure("codex", capture_metadata=True)
         self.assertNotEqual(self.recovery("f" * 32, projects=roots).returncode, 0)
         self.assertEqual(self.task_manager("abort", "batch", batch_id).returncode, 0)
         self.assertEqual(self.recovery(batch_id, projects=roots).returncode, 130)

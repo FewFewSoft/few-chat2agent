@@ -173,7 +173,7 @@ def main():
                     config.validate(
                         {
                             "type": "few-chat2agent.config",
-                            "version": 1,
+                            "version": 2,
                             "agents": {"codex": {"model": "a"}},
                         }
                     ),
@@ -238,7 +238,7 @@ def main():
                 settings = config.validate(
                     {
                         "type": "few-chat2agent.config",
-                        "version": 1,
+                        "version": 2,
                         "agents": {
                             "codex": {
                                 "model": "custom",
@@ -256,7 +256,7 @@ def main():
                 native = config.validate(
                     {
                         "type": "few-chat2agent.config",
-                        "version": 1,
+                        "version": 2,
                         "agents": {
                             "codex": {"model": None, "model_reasoning_effort": None}
                         },
@@ -293,7 +293,7 @@ def main():
                 model_only = config.validate(
                     {
                         "type": "few-chat2agent.config",
-                        "version": 1,
+                        "version": 2,
                         "agents": {"codex": {"model": "custom"}},
                     }
                 )
@@ -303,7 +303,7 @@ def main():
                 effort_only = config.validate(
                     {
                         "type": "few-chat2agent.config",
-                        "version": 1,
+                        "version": 2,
                         "agents": {"codex": {"model_reasoning_effort": "high"}},
                     }
                 )
@@ -339,7 +339,7 @@ def main():
                 settings = config.validate(
                     {
                         "type": "few-chat2agent.config",
-                        "version": 1,
+                        "version": 2,
                         "agents": {
                             "codex": {
                                 "model": "fixture",
@@ -353,7 +353,7 @@ def main():
                     json.dumps(
                         {
                             "type": "few-chat2agent.config",
-                            "version": 1,
+                            "version": 2,
                             "agents": {"codex": {"model": "changed"}},
                         }
                     )

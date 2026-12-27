@@ -82,6 +82,7 @@ class MonitorTests(unittest.TestCase):
         with (
             patch.object(task_registry, "transition", transition),
             patch.object(task_registry, "save") as save,
+            patch.object(task_registry, "refresh_quota", return_value=()),
             patch.object(task_registry.secrets, "token_hex", return_value=token),
             patch.object(task_registry, "identity", return_value=["fixture", "1"]),
             patch.object(task_registry.time, "time", return_value=100),

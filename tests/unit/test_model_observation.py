@@ -186,7 +186,7 @@ class ModelObservationTests(unittest.TestCase):
                 settings = config.validate(
                     {
                         "type": "few-chat2agent.config",
-                        "version": 1,
+                        "version": 2,
                         "agents": {"codex": options},
                     }
                 )
@@ -204,7 +204,7 @@ class ModelObservationTests(unittest.TestCase):
         settings = config.validate(
             {
                 "type": "few-chat2agent.config",
-                "version": 1,
+                "version": 2,
                 "agents": {"codex": {"model": None, "model_reasoning_effort": None}},
             }
         )
@@ -286,6 +286,7 @@ class ModelObservationTests(unittest.TestCase):
             with (
                 patch.object(task_registry, "transition", transition),
                 patch.object(task_registry, "save"),
+                patch.object(task_registry, "refresh_quota", return_value=()),
                 patch.object(task_registry.time, "time", return_value=105),
                 patch("builtins.open", return_value=io.BytesIO(raw)),
                 patch.object(codex_sessions, "session_parameters") as legacy,

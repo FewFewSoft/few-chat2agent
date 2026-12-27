@@ -492,12 +492,12 @@ class PrivateTests(unittest.TestCase):
             handoff_config.serialize(handoff_config.Settings()), sample_defaults
         )
         path.write_text(
-            '{"type":"few-chat2agent.config","version":1,"notifications":{"show_full_prompt":false}}'
+            '{"type":"few-chat2agent.config","version":2,"notifications":{"broadcast":{"show_full_prompt":false}}}'
         )
         settings = handoff_config.load()
-        self.assertFalse(settings.notifications.show_full_prompt)
+        self.assertFalse(settings.notifications.broadcast.show_full_prompt)
         self.assertTrue(settings.orchestration.live_inspect)
-        self.assertTrue(settings.notifications.limit_reminder)
+        self.assertTrue(settings.notifications.broadcast.show_quota)
         self.assertEqual(dict(settings.codex.options())["model"], "gpt-6.2-sol")
         self.assertEqual(
             handoff_config.model_record(settings)["model"]["source"],
@@ -505,25 +505,25 @@ class PrivateTests(unittest.TestCase):
         )
         for raw in (
             '{"version":1}',
-            '{"type":"few-chat2agent.config","version":1,"agents":{"codex":{"model":null}}}',
-            '{"type":"few-chat2agent.config","version":1,"agents":{"codex":{"model_reasoning_effort":null,"color":null}}}',
-            '{"type":"few-chat2agent.config","version":1,"notifications":{"limit_reminder":1}}',
-            '{"type":"few-chat2agent.config","version":1,"orchestration":{"host_max_parallel":0}}',
-            '{"type":"few-chat2agent.config","version":1,"orchestration":{"host_max_parallel":1000000000}}',
-            '{"type":"few-chat2agent.config","version":1,"orchestration":{"probe_timeout_seconds":31}}',
-            '{"type":"few-chat2agent.config","version":1,"cancellation":{"sigint_timeout_seconds":-1}}',
-            '{"type":"few-chat2agent.config","version":1,"cancellation":{"sigterm_timeout_seconds":NaN}}',
-            '{"type":"few-chat2agent.config","version":1,"agents":{"codex":{"model_catalog":{"cache_hours":0}}}}',
-            '{"type":"few-chat2agent.config","version":1,"desktop_commander":{"readiness_probe":"relative"}}',
-            '{"type":"few-chat2agent.config","version":1,"notifications":{"limit_reminder":true,"limit_reminder":false}}',
-            '{"type":"few-chat2agent.config","version":1,"notifications":null}',
+            '{"type":"few-chat2agent.config","version":2,"agents":{"codex":{"model":null}}}',
+            '{"type":"few-chat2agent.config","version":2,"agents":{"codex":{"model_reasoning_effort":null,"color":null}}}',
+            '{"type":"few-chat2agent.config","version":2,"notifications":{"broadcast":{"show_quota":1}}}',
+            '{"type":"few-chat2agent.config","version":2,"orchestration":{"host_max_parallel":0}}',
+            '{"type":"few-chat2agent.config","version":2,"orchestration":{"host_max_parallel":1000000000}}',
+            '{"type":"few-chat2agent.config","version":2,"orchestration":{"probe_timeout_seconds":31}}',
+            '{"type":"few-chat2agent.config","version":2,"cancellation":{"sigint_timeout_seconds":-1}}',
+            '{"type":"few-chat2agent.config","version":2,"cancellation":{"sigterm_timeout_seconds":NaN}}',
+            '{"type":"few-chat2agent.config","version":2,"agents":{"codex":{"model_catalog":{"cache_hours":0}}}}',
+            '{"type":"few-chat2agent.config","version":2,"desktop_commander":{"readiness_probe":"relative"}}',
+            '{"type":"few-chat2agent.config","version":2,"notifications":{"broadcast":{"show_quota":true,"show_quota":false}}}',
+            '{"type":"few-chat2agent.config","version":2,"notifications":null}',
         ):
             with self.subTest(raw=raw):
                 path.write_text(raw)
                 with self.assertRaises(ValueError):
                     handoff_config.load()
         path.write_text(
-            '{"type":"few-chat2agent.config","version":1,"agents":{"codex":{"model":null,"model_reasoning_effort":null}}}'
+            '{"type":"few-chat2agent.config","version":2,"agents":{"codex":{"model":null,"model_reasoning_effort":null}}}'
         )
         settings = handoff_config.load()
         self.assertEqual(
@@ -558,7 +558,7 @@ class PrivateTests(unittest.TestCase):
             )
             self.assertTrue(legacy.is_symlink())
             current.write_text(
-                '{ /* current */ "type":"few-chat2agent.config","version": 1 }'
+                '{ /* current */ "type":"few-chat2agent.config","version": 2 }'
             )
             self.assertEqual(
                 handoff_config.serialize(handoff_config.load()), sample_defaults
@@ -572,7 +572,7 @@ class PrivateTests(unittest.TestCase):
         target = runtime.root / "conf/target.json"
         self.addCleanup(path.unlink, missing_ok=True)
         self.addCleanup(target.unlink, missing_ok=True)
-        target.write_text('{"type":"few-chat2agent.config","version":1}')
+        target.write_text('{"type":"few-chat2agent.config","version":2}')
         path.symlink_to(target)
         with self.assertRaises(OSError):
             handoff_config.load()
@@ -591,7 +591,7 @@ class PrivateTests(unittest.TestCase):
     def test_configured_arguments(self):
         path = runtime.root / "conf/few-chat2agent.jsonc"
         path.write_text(
-            '{"type":"few-chat2agent.config","version":1,"orchestration":{"probe_timeout_seconds":5},"agents":{"codex":'
+            '{"type":"few-chat2agent.config","version":2,"orchestration":{"probe_timeout_seconds":5},"agents":{"codex":'
             '{"model":"fixture","extra_args":["--sandbox","read-only","--skip-git-repo-check"],"model_reasoning_effort":"high"}}}'
         )
         self.addCleanup(path.unlink)
@@ -655,11 +655,11 @@ class PrivateTests(unittest.TestCase):
             "{",
             '{"version":true}',
             '{"version":1,"version":1}',
-            '{"type":"few-chat2agent.config","version":1,"orchestration":{"probe_timeout_seconds":true}}',
-            '{"type":"few-chat2agent.config","version":1,"agents":{"codex":{"model":"--full-auto"}}}',
-            '{"type":"few-chat2agent.config","version":1,"agents":{"codex":{"sandbox":"danger-full-access"}}}',
-            '{"type":"few-chat2agent.config","version":1,"agents":{"codex":{"color":"always"}}}',
-            '{"type":"few-chat2agent.config","version":1,"agents":{"codex":{"args":["--add-dir","/"]}}}',
+            '{"type":"few-chat2agent.config","version":2,"orchestration":{"probe_timeout_seconds":true}}',
+            '{"type":"few-chat2agent.config","version":2,"agents":{"codex":{"model":"--full-auto"}}}',
+            '{"type":"few-chat2agent.config","version":2,"agents":{"codex":{"sandbox":"danger-full-access"}}}',
+            '{"type":"few-chat2agent.config","version":2,"agents":{"codex":{"color":"always"}}}',
+            '{"type":"few-chat2agent.config","version":2,"agents":{"codex":{"args":["--add-dir","/"]}}}',
         ):
             path.write_text(data)
             with (

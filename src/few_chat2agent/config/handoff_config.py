@@ -20,6 +20,7 @@ class CodexDefaults(TypedDict):
     color: str
     extra_args: list[str]
     model_catalog: dict[str, int]
+    capture_metadata: bool
 
 
 CODEX_DEFAULTS: CodexDefaults = {
@@ -28,12 +29,13 @@ CODEX_DEFAULTS: CodexDefaults = {
     "model_reasoning_summary": "auto",
     "model_verbosity": "medium",
     "color": "never",
+    "capture_metadata": True,
     "extra_args": ["--skip-git-repo-check"],
     "model_catalog": {"cache_hours": 24},
 }
 DEFAULTS = {
     "type": "few-chat2agent.config",
-    "version": 1,
+    "version": 2,
     "agents": {"codex": CODEX_DEFAULTS},
     "workflow": {"git": False},
     "orchestration": {
@@ -42,11 +44,12 @@ DEFAULTS = {
         "live_inspect": True,
     },
     "notifications": {
-        "show_full_prompt": True,
-        "capture_metadata": True,
-        "limit_reminder": True,
         "bell": "final",
-        "broadcast": True,
+        "broadcast": {
+            "enabled": True,
+            "show_full_prompt": True,
+            "show_quota": True,
+        },
     },
     "cancellation": {"sigint_timeout_seconds": 10, "sigterm_timeout_seconds": 5},
     "desktop_commander": {"readiness_probe": None},
@@ -60,11 +63,13 @@ class CodexSettings:
     model_reasoning_summary: str = CODEX_DEFAULTS["model_reasoning_summary"]
     model_verbosity: str = CODEX_DEFAULTS["model_verbosity"]
     color: str = CODEX_DEFAULTS["color"]
+    capture_metadata: bool = CODEX_DEFAULTS["capture_metadata"]
     extra_args: tuple[str, ...] = ("--skip-git-repo-check",)
 
     def options(self):
         values = asdict(self)
         del values["extra_args"]
+        del values["capture_metadata"]
         return tuple(sorted(values.items()))
 
 
@@ -76,12 +81,16 @@ class OrchestrationSettings:
 
 
 @dataclass(frozen=True)
+class BroadcastSettings:
+    enabled: bool = True
+    show_full_prompt: bool = True
+    show_quota: bool = True
+
+
+@dataclass(frozen=True)
 class NotificationSettings:
-    show_full_prompt: bool = DEFAULTS["notifications"]["show_full_prompt"]
-    capture_metadata: bool = DEFAULTS["notifications"]["capture_metadata"]
-    limit_reminder: bool = DEFAULTS["notifications"]["limit_reminder"]
     bell: str = "final"
-    broadcast: bool = True
+    broadcast: BroadcastSettings = BroadcastSettings()
 
     def rings_for_task(self, *, in_batch: bool = False) -> bool:
         return self.bell == "all" or (
@@ -371,12 +380,13 @@ def validate(obj):
         not isinstance(obj, dict)
         or obj.get("type") != DEFAULTS["type"]
         or type(obj.get("version")) is not int
-        or obj["version"] != 1
+        or obj["version"] != DEFAULTS["version"]
     ):
         raise ValueError("Invalid configuration type or version")
     effective = merge(DEFAULTS, obj)
     options = effective["agents"]["codex"]
     catalog = options.pop("model_catalog")
+    capture_metadata = options.pop("capture_metadata")
     extra_args = validate_extra_args(options.pop("extra_args"))
     git = effective["workflow"]["git"]
     if type(git) is not bool:
@@ -394,7 +404,8 @@ def validate(obj):
     if options["model"] is None and options["model_reasoning_effort"] is not None:
         raise ValueError("Native model requires native reasoning effort")
     orch = effective["orchestration"]
-    notice = effective["notifications"]
+    bell = effective["notifications"]["bell"]
+    notice = effective["notifications"]["broadcast"]
     cancel = effective["cancellation"]
     hours = catalog["cache_hours"]
     probe = effective["desktop_commander"]["readiness_probe"]
@@ -410,13 +421,13 @@ def validate(obj):
         for value in (
             orch["live_inspect"],
             notice["show_full_prompt"],
-            notice["capture_metadata"],
-            notice["limit_reminder"],
-            notice["broadcast"],
+            capture_metadata,
+            notice["show_quota"],
+            notice["enabled"],
         )
     ):
         raise ValueError("Invalid boolean handoff setting")
-    if notice["bell"] not in ("all", "final", "none"):
+    if bell not in ("all", "final", "none"):
         raise ValueError("notifications.bell must be all, final or none")
     if (
         any(
@@ -432,12 +443,14 @@ def validate(obj):
         raise ValueError("Invalid readiness probe path")
     if probe is not None:
         probe.encode("utf-8")
-    if notice["capture_metadata"] and options["color"] == "always":
+    if capture_metadata and options["color"] == "always":
         raise ValueError("Forced color conflicts with JSON capture")
     return Settings(
-        CodexSettings(**options, extra_args=extra_args),
+        CodexSettings(
+            **options, extra_args=extra_args, capture_metadata=capture_metadata
+        ),
         OrchestrationSettings(**orch),
-        NotificationSettings(**notice),
+        NotificationSettings(bell=bell, broadcast=BroadcastSettings(**notice)),
         CancellationSettings(**cancel),
         CatalogSettings(hours),
         DesktopCommanderSettings(probe),
@@ -493,7 +506,7 @@ def serialize(settings):
     result = asdict(settings)
     del result["explicit"]
     result["type"] = DEFAULTS["type"]
-    result["version"] = 1
+    result["version"] = DEFAULTS["version"]
     codex = result.pop("codex")
     codex["extra_args"] = list(settings.codex.extra_args)
     codex["model_catalog"] = result.pop("model_catalog")

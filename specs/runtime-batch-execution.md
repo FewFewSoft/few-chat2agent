@@ -79,10 +79,10 @@ names with their canonical roots, and `roots` contains the effective mode and
 identity of every root including the primary project. Subsequent changes to
 manifest and prompt files have no effect on the snapshot. The snapshot also
 freezes handoff settings, model and effort, and applicable recovery parameters.
-The optional additive `notifications.bell` and `notifications.broadcast`
-settings default to `final` and true respectively if absent in an existing
-snapshot; normalize only these fields in memory without rewriting stored
-evidence. All other frozen fields remain mandatory.
+All frozen settings must use the current configuration version and contain
+every field. Snapshots using an older configuration version are incompatible
+and ignored by the monitor; status and resume reject them without rewriting
+stored evidence.
 The complete serialized snapshot is limited to 16 MiB. The runner verifies
 bindings, modes and identities before each task execution. Resumption also checks
 all resources before resuming a batch with pending tasks. Drift observed by a

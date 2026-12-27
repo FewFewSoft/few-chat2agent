@@ -332,7 +332,7 @@ def _run_attempts(
             phase,
             code,
             sys.stdout,
-            broadcast=settings.notifications.broadcast if settings is not None else True,
+            broadcast=settings.notifications.broadcast.enabled if settings is not None else True,
         )
 
     try:
@@ -458,7 +458,7 @@ def supervise(
             code,
             sys.stderr if phase == "START" else sys.stdout,
             bell=settings.notifications.rings_for_task(in_batch=batch is not None),
-            broadcast=settings.notifications.broadcast,
+            broadcast=settings.notifications.broadcast.enabled,
             **details,
         )
 
@@ -631,7 +631,7 @@ def supervise(
                         result.exit_code,
                         metadata=metadata,
                         notify=notify,
-                        quota_enabled=settings.notifications.limit_reminder,
+                        show_quota=settings.notifications.broadcast.show_quota,
                         codex_cwd=project,
                         model_record=model_settings,
                         cancelled=result.kind == "cancelled",

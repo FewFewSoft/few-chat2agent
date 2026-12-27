@@ -68,7 +68,7 @@ def task_input(args, settings=None):
 def task_from_prompt(project, resume, body, prompt, settings=None):
     full = (
         settings if settings is not None else handoff_config.load()
-    ).notifications.show_full_prompt
+    ).notifications.broadcast.show_full_prompt
     # Only the full-prompt option needs more than the preview and truncation sentinel.
     label = os.fsdecode(prompt if full else body[: 4 * (task_registry.LABEL_LIMIT + 1)])
     return project, resume, body, label, full

@@ -116,7 +116,7 @@ def codex_command(
     if skip_git:
         flags.append("--skip-git-repo-check")
     capture = False
-    if settings.notifications.capture_metadata and not cancelled():
+    if settings.codex.capture_metadata and not cancelled():
         help_args = [executable, "exec", *(["resume"] if resume else []), "--help"]
         help_text = probe(help_args, project, env, cancelled, timeout) or b""
         capture = bool(re.search(rb"\s--json(?:\s|$)", help_text))
@@ -141,7 +141,7 @@ def quota_resume_command(command, resume, session, settings=None):
         settings = handoff_config.validate(
             {
                 "type": "few-chat2agent.config",
-                "version": 1,
+                "version": handoff_config.DEFAULTS["version"],
                 "agents": {"codex": options},
             }
         )
@@ -174,7 +174,7 @@ def command_model_settings(command, observed=None):
         handoff_config.validate(
             {
                 "type": "few-chat2agent.config",
-                "version": 1,
+                "version": handoff_config.DEFAULTS["version"],
                 "agents": {"codex": _command_options(command)},
             }
         ),
