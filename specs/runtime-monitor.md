@@ -6,7 +6,18 @@ independent task state, write authorization, cancellation, network interface
 or dependency on a conversational opt-in. Closing it only closes the view.
 
 The command requires an interactive terminal. Refresh about once per second
-and show keyboard actions in a fixed footer, including scrolling and quit.
+and show keyboard actions in a fixed reverse-video footer spanning the full
+terminal width in both views, including any wrapped footer rows. In the monitor, keep the title,
+quota, warnings, active work and RECENT COMPLETIONS heading fixed. Only the
+history rows below that heading scroll vertically (Up/Down, PgUp/PgDn) and
+horizontally (Left/Right, four terminal columns per press). Use all available
+height below the heading; clamp both offsets to the current viewport and
+content bounds after refresh or resize. Show only applicable navigation:
+`←/→/↑/↓ Scroll` when both axes overflow, only the relevant arrows for one
+axis, and `PgUp/PgDn Page` only for vertical overflow. Hide navigation hints
+when neither axis overflows. If fixed content leaves no history space, show
+a resize hint rather than scrolling the fixed section. Keep prompt scrolling,
+wrapping and its footer unchanged.
 R forces a full terminal repaint and fresh read in either view without changing
 the selected view, scroll position or copy feedback; recover display corruption
 from asynchronous broadcasts.
@@ -28,38 +39,51 @@ terminal does not acknowledge clipboard acceptance; manual selection remains
 available when OSC 52 is unsupported. Clear feedback after five seconds using
 a monotonic timer, restart the delay for each copy attempt, and clear it
 immediately when leaving the prompt view.
-Set a compact terminal title, for example `✓08:32:45 ⚙︎2 ⚐7`, using the
-same snapshot: latest confirmed completion time in local HH:MM:SS format or
-`--:--:--` if unavailable, active work count, and completions within 24 hours
-(all outcomes). Count each batch once; legacy batch update times
-may determine eligibility but never supply a completion time. Update the
+Set a compact terminal title, for example `💻08:32:45 🤖2 🕒82% 📅98%`, using
+the same snapshot: latest confirmed completion time within 24 hours (all
+outcomes) in local HH:MM:SS format or `--:--:--` if unavailable, active work
+count, and the remaining 5-hour and weekly quota percentages when available.
+Count retained unfinished registry tasks as broadcasts do after pruning:
+include individual batch workers and standalone tasks exactly once, never
+count a batch supervisor or pending manifest entry as an additional task.
+Show `🤖?` if the registry is unavailable.
+Show the two quota icons in emoji presentation, 5-hour first, omitting each
+unavailable window independently. Use the same last-known percentages as the
+monitor body, without a freshness marker in the title; snapshot age and reset
+information remain in the body. Legacy batch update times may determine
+eligibility but never supply a completion time. Update the
 title only when it changes and restore the previous title on exit where
 supported. Title operations are best-effort and must not affect the view.
 Request terminal focus reporting while the view is open and disable it on
 exit. Only a confirmed focus-loss report arms an ephemeral notice. Prefix a
-confirmed completion time with `✓` (omit the symbol when no completion is known). A newly confirmed completion after that loss replaces
-`✓` with `🔔︎` immediately before the time;
+confirmed completion time with `💻` (omit the symbol when no completion is known). A newly confirmed completion after that loss replaces
+`💻` with `🔔︎` immediately before the time;
 the next focus-gain report clears it. All outcomes qualify. Do not infer
 focus loss from startup or absent reports, or use legacy update times as
 completion evidence. No notification state is persisted or sent to the
 engine. Terminals without reporting continue to show the ordinary title.
 When a verified quota snapshot is available, show a cyan CODEX USAGE section
 before active work. Use the same quota formatting,
-window labels, remaining percentages, reset countdowns and freshness labels
-as broadcast reminders, adding the local timestamp of the actual metrics
-snapshot to the Usage snapshot line. Unlike broadcasts, retain the last known
-percentages for stale or expired snapshots, explicitly identifying them as
-historical. For an elapsed reset show that it has elapsed, not an estimated
+window labels, remaining percentages and reset countdowns as broadcast
+reminders. Show only relative age on the Usage snapshot line, without a local
+timestamp or freshness/status suffix. Unlike broadcasts, retain the last known
+percentages for stale or expired snapshots. For an elapsed reset show that it has elapsed, not an estimated
 current percentage or a negative countdown. Read only the existing atomically
 published quota cache for the effective Codex home. No session scan, collection,
 cache mutation, network access or new lock; hide the section if metrics are
 unavailable. Revalidate on each refresh.
 Display active work and recent completions, each combining standalone tasks
 (including manual/inline work) and batches. Use icons and
-status colors where supported, with a monochrome fallback. Display real local
-completion date and time when available, with a relative age (e.g. `2m 15s ago`)
-refreshed each second for both standalone tasks and batches. Preserve task
-execution durations; never derive an age from an unverified completion time.
+status colors where supported, with a monochrome fallback. Do not duplicate
+the title counter in the ACTIVE heading. Display real local completion date
+and time when available, without relative completion age for tasks or batches.
+Prefix standalone task execution durations with `⌛`; show `✓` for success
+and `✗` for failure, retaining other outcome labels and colors.
+Size history columns to the actual mode, outcome and duration/count values
+rather than reserved fixed widths. Keep one row per completion (plus existing
+unconfirmed evidence notes); show the full bounded inventory label without
+additional truncation, accessible by horizontal scrolling, and all eligible
+history without a fixed row-count cap.
 Show manual/inline work only as individual task rows. Do not infer global
 ChatGPT activity, idleness or the conversation's inline notification setting.
 

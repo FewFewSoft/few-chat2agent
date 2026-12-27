@@ -302,7 +302,13 @@ def quota_reminder(home, cache):
     return format_quota_snapshot(snapshot, time.time())
 
 
-def format_quota_snapshot(snapshot, now, *, include_timestamp=False, include_historical=False):
+def remaining_percent(used):
+    return f"{100 - used:.2f}".rstrip("0").rstrip(".")
+
+
+def format_quota_snapshot(
+    snapshot, now, *, include_timestamp=False, include_historical=False, include_freshness=True
+):
     """Format validated quota evidence without collecting or writing anything."""
     if snapshot is None or not snapshot[2]:
         return QUOTA_UNAVAILABLE
@@ -319,10 +325,10 @@ def format_quota_snapshot(snapshot, now, *, include_timestamp=False, include_his
         " (expired)" if any(reset <= now for _, reset in windows.values())
         else " (stale)" if age >= QUOTA_STALE_AFTER else ""
     )
-    heading += freshness + timestamp
+    heading += (freshness if include_freshness else "") + timestamp
     if freshness and not include_historical:
         return (heading,)
-    if freshness:
+    if freshness and include_freshness:
         heading += " · last known"
     lines = [heading]
     for minutes, (used, reset) in sorted(windows.items()):
@@ -331,6 +337,6 @@ def format_quota_snapshot(snapshot, now, *, include_timestamp=False, include_his
             f"resets in {format_duration(math.ceil(reset - now))}"
             if reset > now else "reset elapsed"
         )
-        remaining = f"{100 - used:.2f}".rstrip("0").rstrip(".")
+        remaining = remaining_percent(used)
         lines.append(f"{label}: {remaining}% remaining · {reset_label}")
     return tuple(lines)

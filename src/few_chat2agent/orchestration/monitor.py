@@ -38,11 +38,19 @@ class BatchView:
 
 
 @dataclass(frozen=True)
+class QuotaView:
+    rows: tuple[str, ...] = ()
+    five_hour: str | None = None
+    weekly: str | None = None
+
+
+@dataclass(frozen=True)
 class Snapshot:
     tasks: tuple[TaskView, ...]
     batches: tuple[BatchView, ...]
     errors: tuple[str, ...]
-    quota: tuple[str, ...] = ()
+    quota: QuotaView = QuotaView()
+    active_count: int | None = 0
 
 
 def quota_view(now):
@@ -54,20 +62,29 @@ def quota_view(now):
                 Path(f"/proc/self/fd/{directory}/quota.json"), home, now
             )
         if cached is not None and cached[2]:
-            return quota_display.format_quota_snapshot(
-                cached[:3], now, include_timestamp=True, include_historical=True
+            windows = cached[2]
+            return QuotaView(
+                quota_display.format_quota_snapshot(
+                    cached[:3], now, include_historical=True, include_freshness=False
+                ),
+                quota_display.remaining_percent(windows[300][0]) if 300 in windows else None,
+                quota_display.remaining_percent(windows[10080][0]) if 10080 in windows else None,
             )
     except (OSError, ValueError, RuntimeError):
         pass
-    return ()
+    return QuotaView()
 
 
 def task_views(now):
     try:
         with task_registry.locked_registry(write=False) as (_, tasks):
-            return project_tasks(tasks.values(), now)
+            active_count = sum(
+                "finished" not in task and task_registry.retained(task)
+                for task in tasks.values()
+            )
+            return project_tasks(tasks.values(), now), active_count
     except FileNotFoundError:
-        return ()
+        return (), 0
 
 
 def project_tasks(tasks, now):
@@ -220,9 +237,10 @@ def snapshot():
     now = time.time()
     errors = []
     try:
-        tasks = task_views(now)
+        tasks, active_count = task_views(now)
     except (OSError, ValueError, KeyError, TypeError):
         tasks = ()
+        active_count = None
         errors.append("Task registry unavailable")
     try:
         batches, batch_errors = batch_views(now)
@@ -230,4 +248,4 @@ def snapshot():
     except (OSError, ValueError, KeyError, TypeError):
         batches = ()
         errors.append("Batch state unavailable")
-    return Snapshot(tasks, batches, tuple(errors), quota_view(now))
+    return Snapshot(tasks, batches, tuple(errors), quota_view(now), active_count)

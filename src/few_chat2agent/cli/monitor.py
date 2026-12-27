@@ -6,6 +6,7 @@ import shlex
 import sys
 import textwrap
 import time
+import unicodedata
 from dataclasses import dataclass
 
 from few_chat2agent.coordination.task_registry import TTL
@@ -15,7 +16,8 @@ from few_chat2agent.system.bundle import public_command
 from few_chat2agent.system.remote_control import refresh_prompt
 
 
-FOOTER = "Up/Down Scroll | PgUp/PgDn Page | R Redraw | P Prompt | Q Quit"
+FOOTER = "R Redraw | P Prompt | Q Quit"
+RECENT_HEADING = "RECENT COMPLETIONS"
 PROMPT_FOOTER = "Up/Down Scroll | PgUp/PgDn Page | R Redraw | C Copy | Esc/P Monitor | Q Quit"
 PROMPT_HEADING = "=== COPY THIS PROMPT INTO YOUR ACTIVE CONVERSATIONS ==="
 
@@ -39,12 +41,6 @@ def date_label(finished):
     return time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(finished))
 
 
-def age_label(finished, now):
-    if finished is None:
-        return "—"
-    return f"{format_duration(max(0, int(now - finished)))} ago"
-
-
 def tone(status):
     if status in ("succeeded", "END", "SUCCESS"):
         return "success"
@@ -61,6 +57,44 @@ def kind_icon(task):
 
 def task_label(task):
     return textwrap.shorten(task.label, width=64, placeholder="…")
+
+
+def char_width(char):
+    if unicodedata.category(char) in ("Mn", "Me", "Cf"):
+        return 0
+    return 2 if unicodedata.east_asian_width(char) in ("W", "F") else 1
+
+
+def cell_width(text):
+    return sum(map(char_width, text))
+
+
+def pad_cells(text, width):
+    return text + " " * max(0, width - cell_width(text))
+
+
+def cell_window(text, start, width):
+    """Slice terminal columns without cutting a wide character in half."""
+    end = start + width
+    column = 0
+    visible = []
+    previous_visible = False
+    for char in text:
+        size = char_width(char)
+        if size == 0:
+            if previous_visible:
+                visible.append(char)
+            continue
+        if column >= end:
+            break
+        next_column = column + size
+        previous_visible = start <= column and next_column <= end
+        if previous_visible:
+            visible.append(char)
+        elif next_column > start:
+            visible.append(" " * (min(end, next_column) - max(start, column)))
+        column = next_column
+    return "".join(visible)
 
 
 def work_sections(snapshot):
@@ -81,27 +115,33 @@ def work_sections(snapshot):
 
 @dataclass(frozen=True)
 class TitleSummary:
-    active: int
-    done: int
+    active: int | None
     last: float | None
+    quota: monitor.QuotaView = monitor.QuotaView()
 
     def text(self, pending=False):
         clock = (
             time.strftime("%H:%M:%S", time.localtime(self.last))
             if self.last is not None else "--:--:--"
         )
-        marker = "🔔︎" if pending else "✓" if self.last is not None else ""
-        return f"{marker}{clock} ⚙︎{self.active} ⚐{self.done}"
+        marker = "🔔︎" if pending else "💻" if self.last is not None else ""
+        active = self.active if self.active is not None else "?"
+        title = f"{marker}{clock} 🤖{active}"
+        if self.quota.five_hour is not None:
+            title += f" 🕒{self.quota.five_hour}%"
+        if self.quota.weekly is not None:
+            title += f" 📅{self.quota.weekly}%"
+        return title
 
 
 def title_summary(snapshot, now):
-    active, recent = work_sections(snapshot)
+    _, recent = work_sections(snapshot)
     recent = [(stamp, item) for stamp, item in recent if now - stamp < TTL]
     last = max(
         (item.finished for _, item in recent if item.finished is not None),
         default=None,
     )
-    return TitleSummary(len(active), len(recent), last)
+    return TitleSummary(snapshot.active_count, last, snapshot.quota)
 
 
 class FocusNotice:
@@ -199,14 +239,14 @@ class TerminalTitle:
 
 def lines(snapshot, now):
     rows = [Line("")]
-    if snapshot.quota:
+    if snapshot.quota.rows:
         rows.append(Line("CODEX USAGE", "heading"))
-        rows.extend(Line(line) for line in snapshot.quota)
+        rows.extend(Line(line) for line in snapshot.quota.rows)
         rows.append(Line(""))
     rows.extend(Line(f"! {message}", "warning") for message in snapshot.errors)
     active, recent = work_sections(snapshot)
 
-    rows.append(Line(f"ACTIVE  ({len(active)})", "heading"))
+    rows.append(Line("ACTIVE", "heading"))
     if not active:
         rows.append(Line("  No active work", "muted"))
     for _, item in sorted(active, key=lambda pair: pair[0], reverse=True):
@@ -223,35 +263,46 @@ def lines(snapshot, now):
             if item.label:
                 rows.append(Line(f"    {task_label(item)}", "muted"))
 
-    rows.extend((Line(""), Line("RECENT COMPLETIONS", "heading")))
+    rows.extend((Line(""), Line(RECENT_HEADING, "heading")))
+    rows.extend(completion_lines(recent))
+    return rows
+
+
+def completion_lines(recent):
     if not recent:
-        rows.append(Line("  No recent completions", "muted"))
+        return [Line("  No recent completions", "muted")]
+    entries = []
     for _, item in sorted(recent, key=lambda pair: pair[0], reverse=True):
         if isinstance(item, monitor.BatchView):
             status = item.status or "unknown"
-            timestamp = date_label(item.finished)
-            age = age_label(item.finished, now)
-            counts = f"[{item.current}/{item.done}/{item.maximum}]"
-            rows.append(Line(
-                f"  {timestamp}  {age:<11}  ◆ Batch    {status.upper():<10} "
-                f"{counts:<12} {item.projects}",
-                tone(status),
+            entries.append((
+                date_label(item.finished), "◆ Batch", status.upper(),
+                f"[{item.current}/{item.done}/{item.maximum}]", item.projects,
+                tone(status), status == "unknown",
             ))
-            if status == "unknown":
-                rows.append(Line("    Execution evidence unconfirmed", "warning"))
         else:
             assert item.finished is not None
             duration = format_duration(max(0, int(item.finished - item.started)))
-            status = {"succeeded": "END", "failed": "ERROR"}.get(
-                item.status, item.status.upper()
-            )
-            timestamp = date_label(item.finished)
-            age = age_label(item.finished, now)
-            label = f"  ·  {task_label(item)}" if item.label else ""
-            rows.append(Line(
-                f"  {timestamp}  {age:<11}  {kind_icon(item)} {item.mode:<8} {status:<10} "
-                f"{duration:<12} {item.project}{label}", tone(item.status),
+            status = {"succeeded": "✓", "failed": "✗"}.get(item.status, item.status.upper())
+            label = f"  ·  {item.label}" if item.label else ""
+            entries.append((
+                date_label(item.finished), f"{kind_icon(item)} {item.mode}", status,
+                f"⌛ {duration}", item.project + label, tone(item.status), False,
             ))
+    widths = [
+        max(cell_width(entry[1]) for entry in entries),
+        max(cell_width(entry[2]) for entry in entries),
+        max(cell_width(entry[3]) for entry in entries),
+    ]
+    rows = []
+    for timestamp, kind, status, duration, detail, style, unconfirmed in entries:
+        columns = "  ".join(
+            pad_cells(value, width)
+            for value, width in zip((kind, status, duration), widths, strict=True)
+        )
+        rows.append(Line(f"  {timestamp}  {columns}  {detail}", style))
+        if unconfirmed:
+            rows.append(Line("    Execution evidence unconfirmed", "warning"))
     return rows
 
 
@@ -288,49 +339,93 @@ def palette():
     return styles
 
 
-def draw(screen, body, offset, styles=None, *, prompt=None, copy_status=""):
+def monitor_footer(horizontal, vertical):
+    axes = "/".join(axis for axis, enabled in (("←/→", horizontal), ("↑/↓", vertical)) if enabled)
+    parts = []
+    if axes:
+        parts.append(f"{axes} Scroll")
+    if vertical:
+        parts.append("PgUp/PgDn Page")
+    parts.append(FOOTER)
+    return " | ".join(parts)
+
+
+def draw(screen, body, offset, styles=None, *, prompt=None, copy_status="", horizontal=0):
     styles = styles or {}
     height, width = screen.getmaxyx()
     screen.erase()
     if height < 4 or width < 18:
         put(screen, 0, "Resize | Q Quit", max(0, width - 1))
         screen.refresh()
-        return 0, 1
-    footer = textwrap.wrap(
-        FOOTER if prompt is None else PROMPT_FOOTER,
-        max(1, width - 1), break_long_words=False,
-    )
+        return offset, 0, horizontal
+    width -= 1
     headings = ["Few chat to agent — Monitor"]
     heading_style = curses.A_BOLD
+    fixed = []
     if prompt is not None:
-        headings = textwrap.wrap(PROMPT_HEADING, width - 1, break_long_words=False)
+        footer = textwrap.wrap(PROMPT_FOOTER, width, break_long_words=False)
+        headings = textwrap.wrap(PROMPT_HEADING, width, break_long_words=False)
         heading_style = styles.get("heading", curses.A_BOLD)
         feedback_tone = "success" if copy_status.startswith("✅") else "error"
         body = [
             Line(""),
-            *(Line(line) for line in textwrap.wrap(prompt, width - 1)),
+            *(Line(line) for line in textwrap.wrap(prompt, width)),
             Line(""),
             Line(copy_status, feedback_tone),
         ]
-    page = height - len(footer) - len(headings)
-    if page < 2:
-        put(screen, 0, "Resize | Q Quit", width - 1)
+    else:
+        # Keep every row through the history heading anchored to the screen.
+        separator = next(
+            (index for index, line in enumerate(body) if line.text == RECENT_HEADING),
+            len(body) - 1,
+        )
+        fixed, body = body[:separator + 1], body[separator + 1:]
+        max_horizontal = max(0, max((cell_width(line.text) for line in body), default=0) - width)
+        horizontal = min(max(0, horizontal), max_horizontal)
+        footer = textwrap.wrap(
+            monitor_footer(max_horizontal > 0, False), width, break_long_words=False
+        )
+        available = height - len(headings) - len(fixed) - len(footer)
+        if len(body) > available:
+            footer = textwrap.wrap(
+                monitor_footer(max_horizontal > 0, True), width, break_long_words=False
+            )
+    page = height - len(headings) - len(fixed) - len(footer)
+    if prompt is not None and page < 2:
+        put(screen, 0, "Resize | Q Quit", width)
         screen.refresh()
-        return 0, 1
-    offset = min(max(0, offset), max(0, len(body) - page))
+        return offset, 0, horizontal
+    if prompt is None and page < 1:
+        # There is no history viewport: keep as much fixed information as fits
+        # and request a resize instead of silently scrolling the active section.
+        footer = textwrap.wrap(f"Resize | {FOOTER}", width, break_long_words=False)
+        fixed = fixed[:max(0, height - len(headings) - len(footer))]
+        page = 0
+    if page:
+        offset = min(max(0, offset), max(0, len(body) - page))
     for index, heading in enumerate(headings):
-        put(screen, index, heading, width - 1, heading_style)
-    for index, line in enumerate(body[offset:offset + page], len(headings)):
-        put(screen, index, line.text, width - 1, styles.get(line.tone, 0))
+        put(screen, index, heading, width, heading_style)
+    for index, line in enumerate(fixed, len(headings)):
+        put(screen, index, line.text, width, styles.get(line.tone, 0))
+    for index, line in enumerate(body[offset:offset + page], len(headings) + len(fixed)):
+        text = cell_window(line.text, horizontal, width) if prompt is None else line.text
+        put(screen, index, text, width, styles.get(line.tone, 0))
     for index, line in enumerate(footer, height - len(footer)):
-        put(screen, index, line, width - 1, curses.A_REVERSE)
+        put(screen, index, line, width, curses.A_REVERSE)
+        try:
+            # Paint through the last cell without writing to the lower-right
+            # corner, which can trigger curses scrolling or an error.
+            screen.chgat(index, 0, -1, curses.A_REVERSE)
+        except curses.error:
+            pass  # The terminal may have resized during this frame.
     screen.refresh()
-    return offset, page
+    return offset, page, horizontal
 
 
 def put(screen, row, text, width, attrs=0):
     try:
-        screen.addnstr(row, 0, text, width, attrs)
+        visible = cell_window(text, 0, width)
+        screen.addnstr(row, 0, visible, len(visible), attrs)
     except curses.error:
         # Terminal resize between getmaxyx and drawing is benign.
         pass
@@ -348,7 +443,7 @@ def run(screen, title=None):
     screen.keypad(True)
     screen.timeout(1000)
     styles = palette()
-    offset = other_offset = 0
+    offset = other_offset = horizontal = 0
     prompt = None
     copy_status = ""
     copy_deadline = None
@@ -371,8 +466,9 @@ def run(screen, title=None):
                     notice.observe(summary.last)
                 title.update(summary.text(notice is not None and notice.pending))
             next_refresh = now + 1
-        offset, page = draw(
-            screen, body, offset, styles, prompt=prompt, copy_status=copy_status
+        offset, page, horizontal = draw(
+            screen, body, offset, styles, prompt=prompt, copy_status=copy_status,
+            horizontal=horizontal,
         )
         key = screen.getch()
         escaped = key == 27
@@ -410,14 +506,18 @@ def run(screen, title=None):
                 else "❌ Copy unavailable"
             )
             copy_deadline = time.monotonic() + 5.0
-        elif key == curses.KEY_UP:
+        elif page and key == curses.KEY_UP:
             offset -= 1
-        elif key == curses.KEY_DOWN:
+        elif page and key == curses.KEY_DOWN:
             offset += 1
-        elif key == curses.KEY_PPAGE:
+        elif page and key == curses.KEY_PPAGE:
             offset -= page
-        elif key == curses.KEY_NPAGE:
+        elif page and key == curses.KEY_NPAGE:
             offset += page
+        elif page and prompt is None and key == curses.KEY_LEFT:
+            horizontal -= 4
+        elif page and prompt is None and key == curses.KEY_RIGHT:
+            horizontal += 4
 
 
 def main(args):
