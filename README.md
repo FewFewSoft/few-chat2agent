@@ -101,7 +101,7 @@ with Codex.
 Run `few-chat2agent monitor` in your SSH terminal to see active tasks,
 recent completions, and available Codex quota information.
 
-**This is the recommanded way to monitor asynchronously tasks.**
+**This is the recommended way to monitor asynchronously tasks.**
 
 ![Task monitor showing Codex quotas, active work, and recent completions](assets/monitor.png)
 
