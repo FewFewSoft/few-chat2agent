@@ -4,7 +4,7 @@ build-backend = "uv_build"
 
 [project]
 name = "few-chat2agent"
-version = "2.1.0"
+version = "3.0.0"
 description = "The missing link between AI chatbots and coding agents."
 requires-python = ">=3.11"
 dependencies = []
