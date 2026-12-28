@@ -15,20 +15,31 @@ from few_chat2agent.integrations.desktop_commander.env import (
 from few_chat2agent.system import runtime_context
 from few_chat2agent.system.bundle import public_command
 
+COMMAND_GROUPS = {
+    "User commands": {
+        "setup": "Install worker integration components",
+        "monitor": "Open the interactive worker monitor",
+        "cancel-quota-wait": "Cancel pending quota retries",
+        "uninstall": "Remove worker integration components",
+    },
+    "Orchestrator commands": {
+        "run": "Run a coding agent task",
+        "batch": "Schedule and manage coordinated tasks",
+        "tasks": "Inspect and abort tasks",
+        "manual": "Track manual tasks",
+    },
+    "Internal commands": {
+        "notify": "Report agent task lifecycle events",
+        "banner": "Display the worker preparation banner",
+        "requirements": "Check worker prerequisites",
+        "models": "Inspect and refresh the model catalog",
+        "bridge": "Manage the Desktop Commander bridge",
+    },
+}
 COMMANDS = {
-    "run": "Run a coding agent task",
-    "batch": "Schedule and manage coordinated tasks",
-    "tasks": "Inspect and abort tasks",
-    "monitor": "Open the interactive worker monitor",
-    "manual": "Track manual tasks",
-    "notify": "Report agent task lifecycle events",
-    "cancel-quota-wait": "Cancel pending quota retries",
-    "models": "Inspect and refresh the model catalog",
-    "setup": "Install worker integration components",
-    "uninstall": "Remove worker integration components",
-    "requirements": "Check worker prerequisites",
-    "banner": "Display the worker preparation banner",
-    "bridge": "Manage the Desktop Commander bridge",
+    command: description
+    for group in COMMAND_GROUPS.values()
+    for command, description in group.items()
 }
 
 
@@ -58,17 +69,17 @@ def main(argv=None):
         )
         if help_requested:
             print("\nCoordinate coding agents and worker integration.\n")
-            print(help_rows("Commands", tuple(COMMANDS.items())))
-            print()
-            print(
-                help_rows(
-                    "Options",
-                    (
+            sections = []
+            width = max(map(len, COMMANDS))
+            for heading, group in COMMAND_GROUPS.items():
+                entries = tuple(group.items())
+                if heading == "User commands":
+                    entries += (
                         ("-h, --help", "Show this help message and exit"),
                         ("--version", "Show the application version"),
-                    ),
-                )
-            )
+                    )
+                sections.append(help_rows(heading, entries, width=width))
+            print("\n\n".join(sections))
         return 0 if help_requested else 2
     command, *args = args
     try:

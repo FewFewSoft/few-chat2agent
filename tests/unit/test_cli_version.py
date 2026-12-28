@@ -61,7 +61,7 @@ class CliVersionTests(unittest.TestCase):
     def test_no_arguments_is_identical_to_help(self):
         self.assertEqual(cli.main(["--help"]), 0)
         expected = self.stdout.getvalue()
-        self.assertIn("Commands:", expected)
+        self.assertIn("User commands:", expected)
         for args in ([], ["-h"]):
             with self.subTest(args=args):
                 self.stdout.seek(0)

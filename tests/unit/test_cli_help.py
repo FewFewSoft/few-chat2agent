@@ -71,25 +71,50 @@ class CliHelpTests(unittest.TestCase):
                 )
 
     def test_root_help(self):
-        self.assert_help(
-            [],
-            "Coordinate coding agents and worker integration.",
+        output = self.help_output([])
+        brief = "Coordinate coding agents and worker integration."
+        self.assertIn(brief, output)
+        expected = (
             (
-                ("run", "Run a coding agent task"),
-                ("batch", "Schedule and manage coordinated tasks"),
-                ("tasks", "Inspect and abort tasks"),
-                ("monitor", "Open the interactive worker monitor"),
-                ("manual", "Track manual tasks"),
-                ("notify", "Report agent task lifecycle events"),
-                ("cancel-quota-wait", "Cancel pending quota retries"),
-                ("models", "Inspect and refresh the model catalog"),
-                ("setup", "Install worker integration components"),
-                ("uninstall", "Remove worker integration components"),
-                ("requirements", "Check worker prerequisites"),
-                ("banner", "Display the worker preparation banner"),
-                ("bridge", "Manage the Desktop Commander bridge"),
-                ("--version", "Show the application version"),
+                "User commands",
+                (
+                    ("setup", "Install worker integration components"),
+                    ("monitor", "Open the interactive worker monitor"),
+                    ("cancel-quota-wait", "Cancel pending quota retries"),
+                    ("uninstall", "Remove worker integration components"),
+                    ("-h, --help", "Show this help message and exit"),
+                    ("--version", "Show the application version"),
+                ),
             ),
+            (
+                "Orchestrator commands",
+                (
+                    ("run", "Run a coding agent task"),
+                    ("batch", "Schedule and manage coordinated tasks"),
+                    ("tasks", "Inspect and abort tasks"),
+                    ("manual", "Track manual tasks"),
+                ),
+            ),
+            (
+                "Internal commands",
+                (
+                    ("notify", "Report agent task lifecycle events"),
+                    ("banner", "Display the worker preparation banner"),
+                    ("requirements", "Check worker prerequisites"),
+                    ("models", "Inspect and refresh the model catalog"),
+                    ("bridge", "Manage the Desktop Commander bridge"),
+                ),
+            ),
+        )
+        sections = [
+            "\n".join(
+                [heading + ":"]
+                + [f"  {command:<17}  {text}" for command, text in rows]
+            )
+            for heading, rows in expected
+        ]
+        self.assertEqual(
+            output.split(brief + "\n\n", 1)[1], "\n\n".join(sections) + "\n"
         )
 
     def test_setup_help(self):

@@ -836,7 +836,7 @@ if module == 'few_chat2agent.system.agent_ancestry' or 'banner' in argv:
         help_result = self.run_cli("--help")
         self.assertEqual(default.returncode, 0)
         self.assertEqual(default.stderr, "")
-        self.assertIn("Commands:", default.stdout)
+        self.assertIn("User commands:", default.stdout)
         self.assertNotIn("Requirements profile:", default.stdout)
         self.assertEqual(
             (default.returncode, default.stdout, default.stderr),

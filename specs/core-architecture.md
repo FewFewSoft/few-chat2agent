@@ -473,6 +473,11 @@ or Git operations during development.
 Public help keeps the usage syntax, a concise English description and short
 action-oriented explanations beside public commands, arguments and options.
 Use the native argparse layout where applicable and consistent aligned rows
-for manually rendered help. State default actions where relevant. Help must
+for manually rendered help. Root help groups entries in order under User
+commands, Orchestrator commands and Internal commands. The user section contains
+setup, monitor, cancel-quota-wait, uninstall and the help/version options; the
+orchestrator section contains run, batch, tasks and manual; the internal section
+contains notify, banner, requirements, models and bridge. These headings express
+intended usage, not access restrictions. State default actions where relevant. Help must
 not execute the command, change its accepted arguments or expose private
 implementation flags.

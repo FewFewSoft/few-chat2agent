@@ -50,11 +50,13 @@ class PackageTests(unittest.TestCase):
         directory = ROOT / "src/few_chat2agent"
         self.assertEqual(self.backend["build-backend"], "uv_build")
         tree = ast.parse((directory / "cli/__init__.py").read_text())
-        commands = next(
+        groups = next(
             ast.literal_eval(node.value)
             for node in tree.body
-            if isinstance(node, ast.Assign) and node.targets[0].id == "COMMANDS"
+            if isinstance(node, ast.Assign) and node.targets[0].id == "COMMAND_GROUPS"
         )
+        commands = [command for group in groups.values() for command in group]
+        self.assertEqual(len(commands), len(set(commands)))
         self.assertEqual(
             set(commands),
             {
