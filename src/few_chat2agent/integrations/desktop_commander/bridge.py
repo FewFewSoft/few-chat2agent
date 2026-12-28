@@ -17,7 +17,7 @@ from few_chat2agent.integrations.desktop_commander.desktop_commander import (
 from few_chat2agent.integrations.desktop_commander.env import with_toolchain
 from few_chat2agent.system import runtime_context
 from few_chat2agent.system.bundle import public_command
-from few_chat2agent.system.remote_control import (
+from few_chat2agent.system.banner import (
     CONVENTION,
     SERVICE,
     service_status,

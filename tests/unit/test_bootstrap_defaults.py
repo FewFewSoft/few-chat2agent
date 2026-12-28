@@ -47,7 +47,7 @@ class BootstrapDefaultsTests(unittest.TestCase):
                     self.assertEqual("\033[93m" in output, service)
 
     def test_interactive_banner_precedes_final_actions(self):
-        from few_chat2agent.system import remote_control
+        from few_chat2agent.system import banner as banner_module
 
         stream = io.StringIO()
         with (
@@ -56,7 +56,7 @@ class BootstrapDefaultsTests(unittest.TestCase):
             patch.object(stream, "isatty", return_value=True),
             patch.object(setup_bootstrap.sys.stdin, "isatty", return_value=True),
             patch.object(
-                remote_control, "show_reminder", side_effect=lambda: print("BANNER")
+                banner_module, "show_reminder", side_effect=lambda: print("BANNER")
             ),
             patch.object(
                 setup_bootstrap, "service_state", side_effect=["inactive", "disabled"]
@@ -401,7 +401,7 @@ class BootstrapDefaultsTests(unittest.TestCase):
 
     def test_setup_shell_preference_only_on_service_install(self):
         from few_chat2agent.integrations.desktop_commander import shell_config
-        from few_chat2agent.system import remote_control
+        from few_chat2agent.system import banner as banner_module
 
         for mode in (
             "--install-service",
@@ -438,7 +438,7 @@ class BootstrapDefaultsTests(unittest.TestCase):
                 patch.object(setup_bootstrap, "service_state", return_value=None),
                 patch.object(setup_bootstrap.sys.stdin, "isatty", return_value=True),
                 patch.object(setup_bootstrap.sys.stderr, "isatty", return_value=True),
-                patch.object(remote_control, "show_reminder") as banner,
+                patch.object(banner_module, "show_reminder") as banner,
                 redirect_stdout(io.StringIO()),
             ):
                 self.assertEqual(setup_bootstrap.main(mode), 0)

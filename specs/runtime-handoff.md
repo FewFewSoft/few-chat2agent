@@ -10,13 +10,14 @@ install tools, authenticate, start services, or change the environment on receip
 
 The human explicitly runs `few-chat2agent setup` to install both components,
 or `--install-hook` / `--install-service` to install individually; do not run setup on receipt of this prompt. The uninstall command is reserved for the human's terminal and must never be invoked through the bridge.
-`few-chat2agent remote-control --show` displays the preparation reminder. `--once` also
-launches the foreground bridge. The optional interactive Bash hook shows on
+`few-chat2agent banner` displays the preparation reminder at any time.
+`few-chat2agent bridge --foreground` launches the foreground bridge.
+The optional interactive Bash hook invokes `few-chat2agent banner --hook` on
 every eligible human terminal and skips
 recognized Codex/Desktop Commander ancestry. Detection is a convenience heuristic,
 not a security boundary. A verified SSH executable ends the ancestry walk;
 protected root SSH parents are not required to be readable. Other ambiguous
-ancestry suppresses automatic display. `few-chat2agent remote-control --show` explicitly shows it again.
+ancestry suppresses automatic display. `few-chat2agent banner` explicitly shows it again.
 Setup checks all selected requirements before any mutation (both profiles for
 plain setup); a partial failure is reported accurately without silently
 starting or enabling a service. Preview reports missing requirements without
@@ -35,7 +36,7 @@ Keep maintenance failures visible and provide user-service status and journal
 commands whenever a current problem or unresolved failure is reported.
 Do not delete failure records to change the display.
 Explicit setup compares the desired and installed content for the selected
-component. `--show` displays the reminder without consuming the automatic notice.
+component. `few-chat2agent banner` displays the reminder without consuming the automatic notice.
 Service updates reload the user manager but leave a running connection untouched;
 starting or restarting the bridge is a separate human operation.
 

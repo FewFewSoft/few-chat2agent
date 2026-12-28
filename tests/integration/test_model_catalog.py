@@ -93,7 +93,7 @@ def main():
         )
         from few_chat2agent.orchestration.batch import batch
         from few_chat2agent.persistence import batch_state
-        from few_chat2agent.system import remote_control
+        from few_chat2agent.system import banner
 
         class Test(unittest.TestCase):
             def test_catalog_transitions_and_failures(self):
@@ -318,9 +318,9 @@ def main():
                     ["fixture"], 0, stdout=b"Cached catalog\n", stderr=b""
                 )
                 with patch.object(
-                    remote_control.subprocess, "run", side_effect=[timeout, cached]
+                    banner.subprocess, "run", side_effect=[timeout, cached]
                 ) as run:
-                    remote_control.show_catalog(output)
+                    banner.show_catalog(output)
                 self.assertEqual(output.getvalue(), "Cached catalog\n")
                 self.assertEqual(
                     [call.args[0][3:] for call in run.call_args_list],
@@ -330,9 +330,9 @@ def main():
                     [call.kwargs["timeout"] for call in run.call_args_list], [1, 1]
                 )
                 with patch.object(
-                    remote_control.subprocess, "run", side_effect=timeout
+                    banner.subprocess, "run", side_effect=timeout
                 ):
-                    remote_control.show_catalog(output)
+                    banner.show_catalog(output)
                 self.assertIn("Unavailable", output.getvalue())
 
             def test_frozen_settings_and_receipts(self):

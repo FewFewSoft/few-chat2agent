@@ -26,7 +26,7 @@ COMMANDS = (
     "setup",
     "uninstall",
     "requirements",
-    "remote-control",
+    "banner",
     "bridge",
 )
 
@@ -65,7 +65,7 @@ def main(argv=None):
             "setup",
             "uninstall",
             "requirements",
-            "remote-control",
+            "banner",
             "bridge",
         ):
             return bootstrap_command(command, args)
@@ -164,9 +164,18 @@ def bootstrap_command(command, args):
                 # Report the unmet prerequisites without hiding the other rows.
                 return check_requirements.main(profile, toolchain_ok=False)
         return check_requirements.main(profile)
+    if command == "banner":
+        from few_chat2agent.system import banner
+
+        parser.description = "Display the worker preparation banner."
+        parser.add_argument(
+            "--hook",
+            action="store_true",
+            help="display only in an eligible interactive shell",
+        )
+        return banner.main(hook=parser.parse_args(args).hook)
     modes = {
         "setup": ("preview", "install-hook", "install-service"),
-        "remote-control": ("show", "auto", "once"),
         "bridge": (
             "update",
             "service",
@@ -190,12 +199,6 @@ def bootstrap_command(command, args):
         except setup_bootstrap.SetupError as error:
             print(error, file=sys.stderr)
             return error.code
-    if command == "remote-control":
-        from few_chat2agent.system import remote_control
-
-        return remote_control.main(
-            shlex.join(public_command("remote-control")), [mode or "--show"]
-        )
     from few_chat2agent.integrations.desktop_commander import bridge
 
     bash = shutil.which("bash")

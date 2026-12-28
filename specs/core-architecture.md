@@ -211,7 +211,7 @@ inheritance with fixtures then human acceptance. Preserve calling directory, arg
 exit status, NVM/Bun access, actual supervisor identity and signal propagation
 including under systemd and tmux. Human setup/reminder, prerequisite checking,
 bridge and maintenance functions are subcommands of the same CLI: setup, uninstall,
-requirements, remote-control and bridge; maintain their behavior without Shell
+requirements, banner and bridge; maintain their behavior without Shell
 dispatch wrappers. Small Shell fragments genuinely necessary for NVM/Bun preparation
 and Bash integration may remain with justification. Each integration owns its fragment:
 `src/few_chat2agent/integrations/codex/env.sh` (optional NVM and Bun) and

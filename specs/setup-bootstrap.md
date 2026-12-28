@@ -62,12 +62,15 @@
    startup (including login shells whose profile sources `.bashrc`). If your login profile does not source
    `.bashrc`, arrange that yourself. No setup runs automatically from this kit.
    Every eligible interactive human SSH terminal displays the reminder. Use
-   `few-chat2agent remote-control --show` to display it at any time, without consuming
+   `few-chat2agent banner` to display it at any time, without consuming
    the automatic reminder. The displayed prompt uses this checkout's absolute path.
    Both manual and automatic banners use restrained ANSI color on a terminal;
    redirected output stays plain and the copy/paste instruction is unchanged.
 
-   Automatic display requires Python, a terminal, and readable Linux process
+   The hook invokes `few-chat2agent banner --hook`. The public banner command
+   accepts only the optional `--hook` flag; the former remote-control command
+   and its flags are not supported. Automatic display requires Python, a terminal,
+   and readable Linux process
    ancestry. The hook stays silent if Python is missing. The ancestry check
    skips Codex and Desktop Commander by executable name and known interpreter script positions.
    SSH titles such as `sshd-session: codex@pts/1` and arbitrary argument text do
@@ -118,7 +121,7 @@
    conditional guidance; omit enable only when persistently enabled and otherwise
    recommend it when disabled or runtime-only, or conditionally if uncertain.
    Never mutate service state automatically. After successful interactive hook
-   installation, display the same reminder banner as `remote-control --show`
+   installation, display the same reminder banner as `banner`
    after the successful setup summary and before any `ACTION REQUIRED` block.
    Remaining human actions must be the final output. No reconnect instruction
    is required. Show only actions applicable to installed components;
@@ -128,10 +131,10 @@
    to terminal streams; keep redirected output plain and labels readable.
    ExecStartPre updates a single local npm installation to @latest noninteractively (300s timeout); ExecStart launches it directly, with an optional 45s readiness probe and 420s startup timeout. A valid local installation may be used after update failure; no rollback or legacy migration is supported. Logs go to the user journal.
 
-   For a one-shot launch, run `few-chat2agent remote-control --once` instead of
+   For a one-shot launch, run `few-chat2agent bridge --foreground` instead of
    installing the hook or service. It checks for an existing service or named
    tmux session, holds a nonblocking lock on the checkout's convention directory,
-   prints the same reminder as `--show`, and replaces the launcher with the
+   prints the same reminder as `few-chat2agent banner`, and replaces the launcher with the
    foreground executable from the local npm installation, prepared with `few-chat2agent bridge --update` while stopped. The lock applies to one checkout. Coordinate
    starts across checkouts and with the service.
 

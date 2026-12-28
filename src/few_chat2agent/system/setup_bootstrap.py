@@ -81,14 +81,14 @@ def setup_next_steps(mode):
         and sys.stdin.isatty()
         and sys.stderr.isatty()
     ):
-        from few_chat2agent.system.remote_control import show_reminder
+        from few_chat2agent.system.banner import show_reminder
 
         sys.stdout.flush()
         try:
             show_reminder()
         except (OSError, ValueError) as error:
             print(
-                f"Reminder unavailable: {error}. Run few-chat2agent remote-control --show.",
+                f"Reminder unavailable: {error}. Run few-chat2agent banner.",
                 file=sys.stderr,
             )
     if not service:
@@ -220,7 +220,7 @@ def hook_content(original):
         + interpreter
         + b" ]]; then "
         + reminder
-        + b" remote-control --auto;\n"
+        + b" banner --hook;\n"
         + b'  else printf "Application environment unavailable. Run uv tool install --editable . in %s explicitly.\\n" '
         + bundle
         + b" >&2; fi\n"

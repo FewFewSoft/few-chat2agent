@@ -69,7 +69,7 @@ class PackageTests(unittest.TestCase):
                 "setup",
                 "uninstall",
                 "requirements",
-                "remote-control",
+                "banner",
                 "bridge",
             },
         )
@@ -386,7 +386,7 @@ class PublicCliTests(unittest.TestCase):
                 ("setup",),
                 ("uninstall",),
                 ("requirements",),
-                ("remote-control",),
+                ("banner",),
                 ("bridge",),
             ):
                 result = subprocess.run(

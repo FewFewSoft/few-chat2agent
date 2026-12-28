@@ -1,4 +1,4 @@
-"""Display the SSH reminder and launch the optional foreground bridge."""
+"""Display the worker preparation banner."""
 
 import os
 import subprocess
@@ -161,26 +161,13 @@ def show_reminder():
     )
 
 
-def main(invocation, args):
-    mode = (args[0] if args else "") or "--show"
-    if mode == "--once":
-        if len(args) != 1:
-            print(f"Usage: {invocation} --once", file=sys.stderr)
-            return 2
-        command = public_command("bridge", "--foreground")
-        try:
-            os.execv(command[0], command)
-        except OSError as error:
-            print(error, file=sys.stderr)
-            return 127 if isinstance(error, FileNotFoundError) else 126
-    if mode == "--auto":
-        if not (sys.stdin.isatty() and sys.stderr.isatty() and eligible(os.getppid())):
-            return 0
-    elif mode != "--show":
-        print(f"Usage: {invocation} [--show|--auto|--once]", file=sys.stderr)
-        return 2
+def main(*, hook=False):
+    if hook and not (
+        sys.stdin.isatty() and sys.stderr.isatty() and eligible(os.getppid())
+    ):
+        return 0
     try:
         show_reminder()
     except OSError:
-        return 0 if mode == "--auto" else 1
+        return 0 if hook else 1
     return 0

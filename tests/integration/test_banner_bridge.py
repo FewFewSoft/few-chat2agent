@@ -67,7 +67,7 @@ class BootstrapTests(unittest.TestCase):
 from pathlib import Path
 argv = sys.orig_argv
 module = argv[argv.index('-m') + 1] if '-m' in argv else ''
-if module == 'few_chat2agent.system.agent_ancestry' or 'remote-control' in argv:
+if module == 'few_chat2agent.system.agent_ancestry' or 'banner' in argv:
     sys.path.insert(0, '/source/tests')
     from isolated_tests import verify_namespace
     verify_namespace()
@@ -147,7 +147,7 @@ if module == 'few_chat2agent.system.agent_ancestry' or 'remote-control' in argv:
     def automatic(self):
         master, slave = pty.openpty()
         process = subprocess.Popen(
-            [*public_command(self.bundle.parent, "remote-control"), "--auto"],
+            [*public_command(self.bundle.parent, "banner"), "--hook"],
             env=self.env,
             stdin=slave,
             stderr=slave,
@@ -175,7 +175,7 @@ if module == 'few_chat2agent.system.agent_ancestry' or 'remote-control' in argv:
         return output
 
     def test_show_absolute_prompt_without_state(self):
-        result = self.run_cli("remote-control", "--show")
+        result = self.run_cli("banner")
         self.assertEqual(result.returncode, 0)
         prompt = self.bundle / "FOUNDATION.md"
         self.assertIn(f'Read "{prompt}"', result.stderr)
@@ -186,14 +186,14 @@ if module == 'few_chat2agent.system.agent_ancestry' or 'remote-control' in argv:
         self.assertFalse(self.state.exists())
 
     def test_nonterminal_silent(self):
-        result = self.run_cli("remote-control", "--auto")
+        result = self.run_cli("banner", "--hook")
         self.assertEqual(result.stderr, "")
         self.assertFalse(self.state.exists())
 
     def test_every_eligible_session_displays_reminder(self):
         self.assertIn(
             "COPY THIS PROMPT INTO CHATGPT",
-            self.run_cli("remote-control", "--show").stderr,
+            self.run_cli("banner").stderr,
         )
         sessions = [self.automatic() for _ in range(5)]
         outputs = [self.finish(pair) for pair in sessions]
@@ -250,7 +250,7 @@ if module == 'few_chat2agent.system.agent_ancestry' or 'remote-control' in argv:
         self.assertEqual(fallback.returncode, 0, fallback.stderr)
         self.assertIn("Using the validated local", fallback.stderr)
         self.assertIn(
-            "maintenance failure", self.run_cli("remote-control", "--show").stderr
+            "maintenance failure", self.run_cli("banner").stderr
         )
         self.assertEqual(self.run_cli(wrapper, "--service").returncode, 24)
 
@@ -366,7 +366,7 @@ if module == 'few_chat2agent.system.agent_ancestry' or 'remote-control' in argv:
         self.assertEqual(self.run_cli(wrapper, "--service-result").returncode, 0)
         self.env["SERVICE_RESULT"] = "success"
         self.assertEqual(self.run_cli(wrapper, "--service-result").returncode, 0)
-        result = self.run_cli("remote-control", "--show")
+        result = self.run_cli("banner")
         self.assertIn("service failure:", result.stderr)
         self.assertIn("exit-code (exited 23)", result.stderr)
 
@@ -466,7 +466,7 @@ if module == 'few_chat2agent.system.agent_ancestry' or 'remote-control' in argv:
             "[[ $TEST_NVM_LOADED == yes ]] || exit 99\n"
             'printf "bridge: %s\\n" "$*" >&2\nexit 23'
         )
-        result = self.run_cli("remote-control", "--once")
+        result = self.run_cli("bridge", "--foreground")
         self.assertEqual(result.returncode, 23)
         self.assertIn(f'Read "{self.bundle}/FOUNDATION.md"', result.stderr)
         self.assertIn(f"Few chat to agent · {self.version}", result.stderr)
@@ -483,11 +483,11 @@ if module == 'few_chat2agent.system.agent_ancestry' or 'remote-control' in argv:
         for status in ("active", "activating", "deactivating"):
             with self.subTest(status=status):
                 self.stub("systemctl", f"echo {status}; exit 3")
-                result = self.run_cli("remote-control", "--once")
+                result = self.run_cli("bridge", "--foreground")
                 self.assertEqual(result.returncode, 1)
                 self.assertIn(f"desktop-commander.service is {status}", result.stderr)
         self.stub("systemctl", "exit 1")
-        result = self.run_cli("remote-control", "--once")
+        result = self.run_cli("bridge", "--foreground")
         self.assertEqual(result.returncode, 1)
         self.assertIn("tmux session already exists", result.stderr)
         self.assertFalse(self.calls.exists())
@@ -496,7 +496,7 @@ if module == 'few_chat2agent.system.agent_ancestry' or 'remote-control' in argv:
         directory = os.open(self.bundle, os.O_RDONLY | os.O_DIRECTORY)
         try:
             fcntl.flock(directory, fcntl.LOCK_EX)
-            result = self.run_cli("remote-control", "--once")
+            result = self.run_cli("bridge", "--foreground")
         finally:
             os.close(directory)
         self.assertEqual(result.returncode, 1)
@@ -511,7 +511,7 @@ if module == 'few_chat2agent.system.agent_ancestry' or 'remote-control' in argv:
         self.stub("tmux", "exit 1")
         self.package_fixture('echo "$$" > "$CALLS"; exec /bin/sleep 20')
         with subprocess.Popen(
-            [*public_command(self.bundle.parent, "remote-control"), "--once"],
+            [*public_command(self.bundle.parent, "bridge"), "--foreground"],
             env=self.env,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
@@ -524,7 +524,7 @@ if module == 'few_chat2agent.system.agent_ancestry' or 'remote-control' in argv:
                     self.assertLess(time.monotonic(), deadline)
                     time.sleep(0.02)
                 self.assertEqual(int(self.calls.read_text()), bridge.pid)
-                blocked = self.run_cli("remote-control", "--once")
+                blocked = self.run_cli("bridge", "--foreground")
                 self.assertEqual(blocked.returncode, 1)
                 self.assertIn("Could not lock this checkout", blocked.stderr)
                 service = self.run_cli("bridge", "--service")
@@ -538,7 +538,7 @@ if module == 'few_chat2agent.system.agent_ancestry' or 'remote-control' in argv:
                     bridge.kill()
                     bridge.communicate(timeout=5)
         self.package_fixture("exit 23")
-        self.assertEqual(self.run_cli("remote-control", "--once").returncode, 23)
+        self.assertEqual(self.run_cli("bridge", "--foreground").returncode, 23)
 
     def test_bridge_path_service_and_standalone(self):
         self.stub("systemctl", "exit 3")
@@ -559,7 +559,7 @@ if module == 'few_chat2agent.system.agent_ancestry' or 'remote-control' in argv:
             'printf "%s\\n" "$PWD" > "$CALLS"; exit 23'
         )
         original_path = self.env["PATH"]
-        for args in (("bridge", "--service"), ("remote-control", "--once")):
+        for args in (("bridge", "--service"), ("bridge", "--foreground")):
             with self.subTest(args=args):
                 result = subprocess.run(
                     public_command(self.bundle.parent, *args),
@@ -654,11 +654,18 @@ if module == 'few_chat2agent.system.agent_ancestry' or 'remote-control' in argv:
         self.assertEqual(result.stdout, "")
         self.assertEqual(self.calls.read_text(), "remote\n")
 
-    def test_invalid_remote_usage_and_standalone_ancestry(self):
-        for args in (("--once", "extra"), ("--unknown",)):
-            result = self.run_cli("remote-control", *args)
+    def test_invalid_banner_usage_and_standalone_ancestry(self):
+        for args in (
+            ("--hook", "extra"),
+            ("--unknown",),
+            ("--show",),
+            ("--auto",),
+            ("--once",),
+        ):
+            result = self.run_cli("banner", *args)
             self.assertEqual((result.returncode, result.stdout), (2, ""))
             self.assertIn("usage:", result.stderr.lower())
+        self.assertEqual(self.run_cli("remote-control").returncode, 2)
         self.assertEqual(self.run_cli("ancestry", "10").returncode, 0)
         self.process(10, "/usr/bin/bash", ["bash"], 20)
         self.process(20, "/usr/bin/bash", ["bash"], 10)
@@ -758,7 +765,7 @@ if module == 'few_chat2agent.system.agent_ancestry' or 'remote-control' in argv:
         self.assertIn(b"\x1b[1;36m", self.finish(self.automatic()))
         master, slave = pty.openpty()
         process = subprocess.Popen(
-            [*public_command(self.bundle.parent, "remote-control"), "--show"],
+            [*public_command(self.bundle.parent, "banner")],
             env=self.env,
             stderr=slave,
             stdout=subprocess.PIPE,
@@ -888,7 +895,7 @@ if module == 'few_chat2agent.system.agent_ancestry' or 'remote-control' in argv:
         self.assertFalse(self.calls.exists())
         self.assertEqual(rc.stat().st_mode & 0o777, 0o640)
         subprocess.run(["bash", "-n", str(rc)], check=True)
-        rc.write_bytes(first.replace(b"--auto", b"--show"))
+        rc.write_bytes(first.replace(b"banner --hook", b"banner --invalid"))
         self.assertEqual(self.run_cli("setup", "--install-hook").returncode, 0)
         self.assertEqual(rc.read_bytes(), first)
 

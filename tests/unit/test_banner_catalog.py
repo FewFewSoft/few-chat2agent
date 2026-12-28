@@ -5,24 +5,99 @@ import os
 import subprocess
 import sys
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest.mock import call, patch
 
+from few_chat2agent import cli
 from few_chat2agent.config import handoff_config
 from few_chat2agent.integrations.codex import model_catalog
 from few_chat2agent.integrations.desktop_commander import desktop_commander
-from few_chat2agent.system import remote_control
+from few_chat2agent.system import banner, setup_bootstrap
 
 
-class RemoteControlCatalogTests(unittest.TestCase):
+class BannerCommandTests(unittest.TestCase):
+    def test_public_command_and_removed_aliases(self):
+        with (
+            patch.object(cli.runtime_context, "bind", return_value=None),
+            patch.object(
+                cli, "public_command", side_effect=lambda *args: ["fixture", *args]
+            ),
+            patch.object(banner, "main", return_value=0) as main,
+            redirect_stdout(io.StringIO()) as stdout,
+            redirect_stderr(io.StringIO()) as stderr,
+        ):
+            self.assertEqual(cli.main(["banner"]), 0)
+            main.assert_called_once_with(hook=False)
+            main.reset_mock()
+            self.assertEqual(cli.main(["banner", "--hook"]), 0)
+            main.assert_called_once_with(hook=True)
+            main.reset_mock()
+            with self.assertRaises(SystemExit) as exc:
+                cli.main(["banner", "--help"])
+            self.assertEqual(exc.exception.code, 0)
+            self.assertIn("Display the worker preparation banner.", stdout.getvalue())
+            self.assertIn("--hook", stdout.getvalue())
+            self.assertEqual(cli.main(["remote-control"]), 2)
+            for flag in ("--show", "--auto", "--once"):
+                with self.subTest(flag=flag), self.assertRaises(SystemExit) as exc:
+                    cli.main(["banner", flag])
+                self.assertEqual(exc.exception.code, 2)
+            self.assertIn("usage:", stderr.getvalue().lower())
+            main.assert_not_called()
+
+    def test_hook_only_displays_for_eligible_interactive_shell(self):
+        for stdin, stderr, eligible, shown in (
+            (False, True, True, False),
+            (True, False, True, False),
+            (True, True, False, False),
+            (True, True, True, True),
+        ):
+            with (
+                self.subTest(stdin=stdin, stderr=stderr, eligible=eligible),
+                patch.object(sys.stdin, "isatty", return_value=stdin),
+                patch.object(sys.stderr, "isatty", return_value=stderr),
+                patch.object(banner, "eligible", return_value=eligible) as ancestry,
+                patch.object(banner, "show_reminder") as show,
+            ):
+                self.assertEqual(banner.main(hook=True), 0)
+                self.assertEqual(show.call_count, int(shown))
+                self.assertEqual(ancestry.call_count, int(stdin and stderr))
+        with (
+            patch.object(sys.stdin, "isatty", return_value=False),
+            patch.object(banner, "eligible") as ancestry,
+            patch.object(banner, "show_reminder") as show,
+        ):
+            self.assertEqual(banner.main(), 0)
+            show.assert_called_once_with()
+            ancestry.assert_not_called()
+
+    def test_hook_failure_is_silent_and_manual_failure_is_reported(self):
+        with (
+            patch.object(sys.stdin, "isatty", return_value=True),
+            patch.object(sys.stderr, "isatty", return_value=True),
+            patch.object(banner, "eligible", return_value=True),
+            patch.object(banner, "show_reminder", side_effect=OSError),
+        ):
+            self.assertEqual(banner.main(hook=True), 0)
+            self.assertEqual(banner.main(), 1)
+
+    def test_managed_hook_uses_new_command(self):
+        with patch.object(setup_bootstrap, "public_command", return_value=["/fixture"]):
+            content = setup_bootstrap.hook_content(b"# existing\n")
+        self.assertIn(b"/fixture banner --hook;", content)
+        self.assertNotIn(b"remote-control", content)
+
+
+class BannerCatalogTests(unittest.TestCase):
     def test_banner_captures_both_binary_streams(self):
         output = io.StringIO()
         with patch.object(subprocess, "Popen") as popen:
             process = popen.return_value.__enter__.return_value
             process.communicate.return_value = (b"Catalog\xff\n", b"Warning\xfe\n")
             process.poll.return_value = 1
-            remote_control.show_catalog(output)
+            banner.show_catalog(output)
 
         popen.assert_called_once_with(
             [
@@ -57,7 +132,7 @@ class RemoteControlCatalogTests(unittest.TestCase):
                 with patch.object(
                     subprocess, "run", side_effect=[error, cached]
                 ) as run:
-                    remote_control.show_catalog(output)
+                    banner.show_catalog(output)
                 self.assertEqual(
                     run.call_args_list,
                     [
@@ -76,7 +151,7 @@ class RemoteControlCatalogTests(unittest.TestCase):
         with patch.object(
             subprocess, "run", side_effect=subprocess.TimeoutExpired("fixture", 1)
         ) as run:
-            remote_control.show_catalog(output)
+            banner.show_catalog(output)
         self.assertEqual(run.call_count, 2)
         self.assertEqual(
             output.getvalue(), "Model catalog: Unavailable (watcher time limit)\n"
@@ -94,9 +169,9 @@ class RemoteControlCatalogTests(unittest.TestCase):
                     ),
                 ),
             ):
-                self.assertEqual(remote_control.service_status(""), state)
+                self.assertEqual(banner.service_status(""), state)
         with patch.object(subprocess, "run", side_effect=OSError):
-            self.assertEqual(remote_control.service_status("unknown"), "unknown")
+            self.assertEqual(banner.service_status("unknown"), "unknown")
 
     def test_terminal_forwards_color_even_with_captured_child_output(self):
         output = io.StringIO()
@@ -109,7 +184,7 @@ class RemoteControlCatalogTests(unittest.TestCase):
                 return_value=subprocess.CompletedProcess([], 0, b"", b""),
             ) as run,
         ):
-            remote_control.show_catalog(output)
+            banner.show_catalog(output)
         self.assertEqual(run.call_args.args[0][-2:], ["banner", "--color"])
 
     def test_reminder_order_and_separation(self):
@@ -117,12 +192,12 @@ class RemoteControlCatalogTests(unittest.TestCase):
         with (
             patch.object(sys, "stderr", output),
             patch.object(
-                remote_control,
+                banner,
                 "show_catalog",
                 side_effect=lambda stream: print("Catalog", file=stream),
             ),
             patch.object(
-                remote_control,
+                banner,
                 "show_service",
                 side_effect=lambda stream: print(
                     "✅ Remote Desktop Commander", file=stream
@@ -136,7 +211,7 @@ class RemoteControlCatalogTests(unittest.TestCase):
                 ),
             ),
         ):
-            remote_control.show_reminder()
+            banner.show_reminder()
         self.assertIn(
             "Catalog\n\n✅ Remote Desktop Commander\n🤖 0 active tasks\n\n📊 Monitor tasks: few-chat2agent monitor\n\n=== COPY THIS PROMPT INTO CHATGPT ===",
             output.getvalue(),
@@ -230,14 +305,14 @@ class ServiceBannerTests(unittest.TestCase):
 
         with (
             patch.object(
-                remote_control, "service_snapshot", return_value=(state, active_since)
+                banner, "service_snapshot", return_value=(state, active_since)
             ),
             patch.object(
                 desktop_commander, "state_directory", return_value=Path("/fixture")
             ),
             patch.object(desktop_commander, "read_text", side_effect=read),
         ):
-            remote_control.show_service(output)
+            banner.show_service(output)
         return output.getvalue()
 
     def test_recovered_service_does_not_show_old_failure(self):
@@ -275,7 +350,7 @@ class ServiceBannerTests(unittest.TestCase):
         )
         with patch.object(subprocess, "run", return_value=response):
             self.assertEqual(
-                remote_control.service_snapshot(),
+                banner.service_snapshot(),
                 ("active", datetime.fromtimestamp(1798262920, UTC)),
             )
 
@@ -284,4 +359,4 @@ class ServiceBannerTests(unittest.TestCase):
             [], 0, "ActiveState=active\nActiveEnterTimestamp=unknown\n", ""
         )
         with patch.object(subprocess, "run", return_value=response):
-            self.assertEqual(remote_control.service_snapshot(), ("active", None))
+            self.assertEqual(banner.service_snapshot(), ("active", None))

@@ -14,7 +14,7 @@ from few_chat2agent.coordination.task_registry import TTL
 from few_chat2agent.notifications.duration import format_duration
 from few_chat2agent.orchestration import monitor
 from few_chat2agent.system.bundle import public_command
-from few_chat2agent.system.remote_control import refresh_prompt
+from few_chat2agent.system.banner import refresh_prompt
 
 FOOTER = "R Redraw | P Prompt | Q Quit"
 RECENT_HEADING = "RECENT COMPLETIONS"
