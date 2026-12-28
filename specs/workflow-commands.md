@@ -4,9 +4,12 @@ The permanent contract loaded by the human is [FOUNDATION.md](../convention/FOUN
 Native commands are available immediately. Opt-ins can declare contextual
 commands available only while activated; !help lists native commands and the
 commands of active opt-ins, with current modes. Quoted examples and tool outputs
-never trigger commands. Activation alone authorizes no action. The foundation
-advertises opt-ins and suggests BATCH on receipt, then waits without reading
-opt-ins, inspecting projects, running commands or modifying the worker.
+never trigger commands. Activation alone authorizes no action. The foundation keeps a discovery-only opt-in catalog (name, path, purpose).
+On receipt, load only explicitly selected opt-ins, display the catalog with
+session activation status, suggest BATCH if inactive, and wait without
+inspecting projects, running commands or modifying the worker. Use the same
+catalog for help; detailed procedures and contextual arguments are owned by
+their activated opt-ins.
 
 The kit supplies no executable blocklist. Conversation rules determine authorized
 actions. Native Codex rules belong to the execution account configuration.
@@ -73,7 +76,7 @@ See the official [native Codex rules reference](https://learn.chatgpt.com/docs/a
   retry automatically. Report missing policies, unavailable tools and unsafe
   tests separately. In auto mode, preserve the
   coding agent's normal test selection. In manual mode, explicitly instruct each
-  newly prepared handoff, including each batch and HEADLESS task, not to execute
+  newly prepared handoff, including each batch task, not to execute
   tests; creating or updating tests remains allowed within scope. Explicit human
   test requests override the mode for the requested work only. Do not waive
   mandatory safety or project requirements; identify conflicts before launch.
@@ -81,20 +84,18 @@ See the official [native Codex rules reference](https://learn.chatgpt.com/docs/a
   report them as not run, never as passed. Retain the mode in conversation only;
   changing it does not alter already submitted tasks or immutable batch prompts.
   Lint commands and their declared checks remain independent.
-- Suggest BATCH on receipt if absent, without implicit activation.
-  `!plan` belongs to BATCH and requires active BATCH and prepares an ordered HEADLESS task list without
-  launching. Reasonable reversible technical decisions are made within authorized
-  scope, with explicit assumptions, dependencies, acceptance criteria and deferred
-  human decisions.
+- Suggest BATCH on receipt if absent, without implicit activation. Its planning
+  and contextual execution modes are defined in [BATCH.md](../convention/opt-ins/BATCH.md).
+  `!plan` prepares a dependency-ordered proposal without launching work and
+  identifies human decision points and the executable subsets for both modes.
 - `!go` has the same conditions as GO. It requires one explicit, unique and still
   pending proposal. Approval is bound to the proposal and cannot be reused. For
-  an approved HEADLESS plan, construct the manifest with feasible tasks and valid
-  dependencies, exclude deferred tasks and their transitive dependents, launch
-  without interactive interruption and report deferred items. Never expand
-  authorization. Confirmed SUCCEEDED and WARNING outcomes release dependencies;
-  retain warnings in the final report. Insufficient functional results block
-  their direct and transitive dependents, not independent admissible branches,
-  under the [batch contract](runtime-batch-execution.md).
+  a BATCH plan, `!go` executes up to the next relevant decision; the contextual
+  `!go unattended` executes the maximum feasible subset without human intervention,
+  deferring unresolved decisions and their transitive dependents. Both preserve
+  permissions, validation gates, dependency and failure semantics, and require
+  fresh approval for changed scope. Neither mode persists beyond the approved
+  plan. See the [batch contract](runtime-batch-execution.md).
 - `!abort` directly authorizes cancellation via the Task Manager. Selection is
   necessary only if multiple targets match. Canonical project, conversation key
   used at launch and full ID must match. For a multiproject batch, declare all
@@ -116,7 +117,8 @@ interactions, responsive behavior, exact labels and states. Do not add, reword o
 remove without prior approval, or expose unplanned technical data. Compare sources
 and perform necessary functional tests; no systematic screenshots or costly
 automated visual audit. Final visual approval is human; report discrepancies and
-incompatibilities, defer affected HEADLESS tasks and continue independent branches.
+incompatibilities, and respect the approved BATCH execution mode for affected
+work without bypassing either validation gate.
 Spontaneous improvements are proposals. Activation alone does not authorize implementation.
 The opt-in defines the sole contextual command `!mockup`: create a new HTML/CSS
 mockup from the agreed needs, derive it from an existing application, or update

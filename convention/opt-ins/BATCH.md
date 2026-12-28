@@ -2,9 +2,9 @@
 
 ## Purpose
 
-Use a batch when multiple tasks can be specified in advance and require no human
-decisions between tasks. Use the normal direct runner for ordinary single-task
-requests unless they belong to an approved HEADLESS plan.
+Use a batch when multiple tasks can be specified in advance. Partition work at
+relevant human decision points. Use the normal direct runner for ordinary
+single-task requests unless they belong to an approved batch plan.
 
 ## Activation
 
@@ -12,17 +12,46 @@ Activate BATCH explicitly or through an explicit request for batch execution.
 Follow [FOUNDATION.md](../FOUNDATION.md) for all shared authorization and safety
 rules. The batch uses the coding agent’s existing authentication.
 
-## HEADLESS workflow
+# Procedure
+
+## Step 1 — Plan and identify decisions
 
 - Prepare an ordered plan with [!plan](#plan). Include permissions, active opt-ins, safety requirements and acceptance checks in each prompt.
-- Require autonomous, reasonable and reversible decisions within scope. Follow project conventions and document assumptions. Verify prerequisite artifacts and criteria before dependent work.
-- Defer decisions requiring human input or further permission. Preserve partial work and continue independent authorized tasks without interruptions. Report outcomes, evidence, checks, limitations and deferred work.
+- Make reasonable, reversible technical decisions within scope, follow project conventions and document assumptions. Verify prerequisite artifacts and criteria before dependent work.
+- Identify relevant human decision points, including required validation or additional permission. Do not turn ordinary lot boundaries into decision points. Mark deferred tasks and all direct and transitive dependents.
+- Present the complete plan, decision points, assumptions and feasible task subsets for both execution modes as one pending proposal.
 
-## Approved HEADLESS execution
+## Step 2 — Choose the execution mode and approve
 
-- After `!go` or conversational GO, launch the approved feasible subset through BATCH. Exclude deferred tasks and all direct and transitive dependents. Preserve valid dependencies. If no task is feasible, launch nothing.
-- Never expand permissions or drop prerequisites. Seek new approval for material changes.
-- Report batch ID, launched scope, assumptions and deferred IDs with reasons. On requested follow-up include actual functional outcomes, warnings and outstanding work.
+- At the end of each plan, offer both choices: `!go` (advance to the next relevant human decision point) and `!go unattended` (execute the maximum feasible work without human intervention). Wait for the human's choice.
+- `!go` or conversational GO approves the tasks before the next relevant decision point. If there is no such point, approve all feasible tasks.
+- With BATCH active, `!go unattended` extends the native approval command for the pending batch plan only. Approve the maximum feasible subset, excluding tasks requiring unresolved human decisions or permissions and all direct and transitive dependents; continue independent admissible tasks.
+- Both choices follow FOUNDATION's unique pending proposal and approval consumption rules. The mode applies only to the approved plan, never becomes a session default, and grants no additional permissions. Do not switch modes or expand scope without fresh approval.
+
+## Step 3 — Launch and report
+
+- Launch only the approved feasible subset through BATCH. Preserve valid dependencies and mandatory validation gates. If no task is feasible, launch nothing.
+- Never expand permissions or drop prerequisites. Follow the manifest, execution and recovery rules below. Require reasonable reversible decisions within approved task prompts; stop affected work at unresolved decisions and preserve partial work.
+- Report batch ID, launched scope, assumptions and deferred IDs with reasons. On requested follow-up include actual functional outcomes, warnings and outstanding work. Do not poll automatically.
+- In interactive execution, stop at the next relevant decision and present remaining work for fresh approval after the human resolves it. In unattended execution, report deferred decisions and dependent work while independent approved tasks continue. Never bypass a decision or validation gate.
+
+# Commands
+
+## !plan
+
+With BATCH explicitly active, follow the procedure above to prepare a plan
+from the agreed objective, current project evidence, applicable specifications
+and existing permissions. Do not pause planning independent tasks for unresolved
+decisions.
+
+For each task, specify a unique ID, primary project, authorized repositories
+and write scope, self-contained instructions, dependencies, expected outcome,
+and acceptance checks. Validate that dependency references exist and are acyclic;
+state unresolved dependency assumptions. Order tasks by dependency and present
+the two execution choices described in the procedure. `!plan` never launches tasks
+or performs implementation.
+
+# Reference
 
 ## Prepare a manifest
 
@@ -138,25 +167,3 @@ is blocked or deferred, do not report the overall plan as successful.
 
 - Batches reserve the union of resources across tasks using the strongest mode per root. External writes can prevent parallelism. Resume verifies saved roots, names, modes and identities before admission. Resource drift stops affected launches. Unconfirmed descendants may leave protective fences.
 - Batches use direct mode. Reject ambiguous nested roots, linked Git worktrees and unsupported mounts. Cooperative scopes cannot prevent independent writers. See `specs/runtime-batch-execution.md`.
-
-# Commands
-
-## !plan
-
-With BATCH explicitly active, prepare an ordered list of HEADLESS tasks for
-autonomous execution. HEADLESS is a workflow mode, not a separate opt-in.
-Use the agreed objective, current project evidence, applicable specifications,
-and existing permissions. Minimize preliminary interactions: make reasonable,
-reversible technical decisions within scope, follow project conventions, and
-record assumptions. Isolate tasks that genuinely require a human decision
-or additional authorization. Do not pause planning independent tasks for them.
-
-For each task, specify a unique ID, primary project, authorized repositories
-and write scope, self-contained instructions, dependencies, expected outcome,
-and acceptance checks. Identify deferred tasks with the decision or authorization
-needed and all their direct and transitive dependents. Validate that dependency
-references exist and are acyclic; state any unresolved dependency assumptions.
-Order tasks by dependency and identify the feasible subset. Apply the HEADLESS
-instructions in BATCH to each feasible task. Present the full plan, assumptions,
-deferred items, and proposed executable subset as one explicit pending proposal
-for approval. `!plan` never launches tasks or performs implementation.

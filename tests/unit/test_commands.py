@@ -216,20 +216,65 @@ class CommandsDocumentationTests(unittest.TestCase):
             with self.subTest(rule=rule):
                 self.assertIn(rule, section)
 
-    def test_headless_plan_and_approval_contract(self):
+    def test_opt_in_catalog_and_progressive_disclosure(self):
+        foundation = FOUNDATION.read_text()
+        catalog = foundation.split("| Opt-in | Path | Purpose |", 1)[1].split(
+            "## Rules and authorization", 1
+        )[0]
+        rows = re.findall(
+            r"^\| `([A-Z_]+)` \| `([^`]+)` \| ([^|]+) \|$",
+            catalog,
+            re.MULTILINE,
+        )
+        expected = {
+            (p.stem, f"opt-ins/{p.name}")
+            for p in (FOUNDATION.parent / "opt-ins").glob("*.md")
+        }
+        self.assertEqual(len(rows), len(expected))
+        self.assertEqual({(name, path) for name, path, _ in rows}, expected)
+        for _, _, purpose in rows:
+            self.assertNotIn("!", purpose)
+        for rule in (
+            "progressive disclosure",
+            "only names, paths and purposes",
+            "without reading them or assuming their detailed behavior",
+            "contextual commands and arguments belong to the owning opt-ins",
+            "load only opt-ins explicitly selected by the human in the same request",
+            "Opt-in | Purpose | Enabled",
+            "with or without a preselection",
+            "actual activation status",
+        ):
+            with self.subTest(rule=rule):
+                self.assertIn(rule, foundation)
+
+    def test_batch_plan_and_approval_contract(self):
         foundation = FOUNDATION.read_text()
         batch = BATCH.read_text()
-        plan = batch.split("## !plan\n", 1)[1]
-        approval = batch.split("## Approved HEADLESS execution", 1)[1].split(
-            "## Prepare a manifest", 1
-        )[0]
-        self.assertIn("naming !plan by itself does not", foundation)
-        self.assertNotIn("## !plan", foundation)
+        plan = batch.split("## !plan\n", 1)[1].split("# Reference", 1)[0]
+        procedure = batch.split("# Procedure\n", 1)[1].split("# Commands", 1)[0]
+        self.assertIn("naming a contextual command by itself does not", foundation)
+        self.assertNotIn("!plan", foundation)
+        self.assertNotIn("!go unattended", foundation)
         self.assertIn("With BATCH explicitly active", plan)
         self.assertIn("never launches tasks", plan)
-        self.assertIn("direct and transitive dependents", " ".join(approval.split()))
-        self.assertIn("If no task is feasible", approval)
-        self.assertIn("Never expand permissions", approval)
+        for rule in (
+            "Do not turn ordinary lot boundaries into decision points",
+            "one pending proposal",
+            "At the end of each plan, offer both choices",
+            "`!go` (advance to the next relevant human decision point)",
+            "`!go unattended`",
+            "maximum feasible subset",
+            "direct and transitive dependents",
+            "approval consumption rules",
+            "never becomes a session default",
+            "grants no additional permissions",
+            "If no task is feasible",
+            "Never expand permissions",
+            "fresh approval after the human resolves it",
+            "Do not poll automatically",
+        ):
+            with self.subTest(rule=rule):
+                self.assertIn(rule, procedure)
 
     def test_mockup_opt_in_is_referenced_and_requires_validation(self):
         prompt = FOUNDATION
@@ -242,19 +287,21 @@ class CommandsDocumentationTests(unittest.TestCase):
             re.findall(r"^## !(\w+)", without_code_fences(mockup), re.MULTILINE),
             ["mockup"],
         )
-        self.assertIn("(!mockup)", prompt.read_text())
+        self.assertNotIn("!mockup", prompt.read_text())
         self.assertIn("validated reference unchanged", mockup)
         self.assertIn("Do not change", mockup)
         self.assertNotIn("## !syncback", mockup)
         self.assertIn("final human visual validation", mockup)
-        self.assertIn("In HEADLESS mode, defer incompatibilities", mockup)
+        self.assertIn("Treat incompatibilities requiring human decisions as decision points", mockup)
+        self.assertIn("Follow the approved execution mode when BATCH is active", mockup)
+        self.assertIn("Preserve both validation gates", mockup)
 
     def test_user_profile_opt_in_requires_explicit_activation_and_edits(self):
         prompt = FOUNDATION.read_text()
         reference = "opt-ins/USER_PROFILE.md"
         self.assertIn(reference, prompt)
         self.assertIn(
-            "USER_PROFILE and SPEC_FIRST require explicit activation by name", prompt
+            "Read after explicit activation by name", prompt
         )
         skill = (ROOT / "convention" / reference).read_text()
         self.assertIn("explicitly requests", skill)

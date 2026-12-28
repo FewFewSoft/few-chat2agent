@@ -22,7 +22,7 @@ alias. Activation alone does not authorize implementation.
 - Preserve dimensions, spacing, alignment, colors, typography, responsiveness, interactions, states and exact text including punctuation, case, labels, tooltips and messages.
 - Propose improvements for approval. Report incompatibilities. Never invent content or expose extra technical data.
 - Compare sources and run necessary functional checks. Avoid systematic screenshots and costly visual audits. Static comparison cannot prove pixel fidelity. Report corrections and divergences and request final human visual validation.
-- In HEADLESS mode, defer incompatibilities requiring decisions and continue independent approved work. Preserve both validation gates.
+- Treat incompatibilities requiring human decisions as decision points. Follow the approved execution mode when BATCH is active. Preserve both validation gates.
 
 # Commands
 
