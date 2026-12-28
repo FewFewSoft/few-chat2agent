@@ -38,6 +38,36 @@ class SelfcareTests(unittest.TestCase):
     def begin(self):
         self.call(self.root, "begin", self.owner)
 
+    def fresh_data(self):
+        self.registry.unlink()
+        (self.data / "tasks/lock").unlink()
+        (self.data / "tasks").rmdir()
+        (self.data / "locks").rmdir()
+
+    def test_fresh_runtime_after_purge(self):
+        self.fresh_data()
+        (self.data / "model-catalog.json").touch()
+        (self.data / "manifests").mkdir()
+        self.begin()
+        self.call(self.root, "check", self.owner)
+        self.call(self.root, "end", self.owner)
+        self.assertEqual([present for present, _ in self.messages], [True, False])
+
+    def test_fresh_runtime_with_coordination_evidence_is_not_idle(self):
+        self.fresh_data()
+        for name in ("batches", "tasks", "locks"):
+            with self.subTest(name=name):
+                path = self.data / name
+                path.mkdir()
+                with self.assertRaises((OSError, ValueError)):
+                    self.begin()
+                path.rmdir()
+        (self.data / "model-catalog.json").symlink_to(self.root / "somewhere")
+        with self.assertRaises(ValueError):
+            self.begin()
+        self.assertFalse(self.marker.exists())
+        self.assertFalse(self.messages)
+
     def test_global_window(self):
         self.begin()
         self.call(self.root, "check", self.owner)

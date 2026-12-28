@@ -37,7 +37,7 @@ def main(profile, *, toolchain_ok=True):
         mark, status = ("✅", "OK") if ok else ("❌", "KO")
         status = f"{mark} {status:<4}"
         if tty:
-            color = "32" if ok else "31"
+            color = "92" if ok else "91"
             status = f"\033[{color}m{status}\033[0m"
         print(f"{status} {label}: {success if ok else failure}")
 
@@ -118,7 +118,7 @@ def main(profile, *, toolchain_ok=True):
             "systemctl missing or user manager unavailable; verify your systemd user session",
             additional=True,
         )
-    if profile == "all":
+    if profile == "all" and failures:
         one_shot_total = total - additional_total
         one_shot_failures = failures - additional_failures
         print(
@@ -127,5 +127,6 @@ def main(profile, *, toolchain_ok=True):
         print(
             f"Hook/persistent-only: {additional_total - additional_failures} OK, {additional_failures} KO"
         )
-    print(f"Summary: {total - failures} OK, {failures} KO")
+    if failures:
+        print(f"Summary: {total - failures} OK, {failures} KO")
     return int(bool(failures))

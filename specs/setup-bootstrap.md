@@ -40,7 +40,8 @@
    `requirements hook`, `service`, `tools`, or `all` gives a read-only prerequisite report.
    Distinguish persistent-only and hook-only requirements from one-shot;
    no argument triggers only read-only verification. `--help` does not run checks. OK/KO rows for only the selected profile and a summary
-   use color on a terminal and plain text when redirected. Exit status is 0 when
+   use bright green/red on a terminal and plain text when redirected. Show
+   numerical summaries only on failure. Exit status is 0 when
    the selected profile passes, 1 for missing requirements, and 2 for invalid usage.
    Every profile checks Bash, uv and an available Python 3.11 or newer. The `hook`
    profile also checks Linux procfs. The `service` profile checks node/npm, the
@@ -102,9 +103,30 @@
    ready, manually start the service with
    `systemctl --user start desktop-commander.service`, or restart an existing one
    with `systemctl --user restart desktop-commander.service`. Restart disconnects
-   the current connection. Optional activation on user manager startup is
-   `systemctl --user enable desktop-commander.service`; VM boot availability
-   depends on your user-manager/login configuration. ExecStartPre updates a single local npm installation to @latest noninteractively (300s timeout); ExecStart launches it directly, with an optional 45s readiness probe and 420s startup timeout. A valid local installation may be used after update failure; no rollback or legacy migration is supported. Logs go to the user journal.
+   the current connection. Recommend persistent activation on user manager
+   startup with `systemctl --user enable desktop-commander.service`; VM boot
+   availability depends on your user-manager/login configuration. Successful
+   setup groups remaining human actions under `ACTION REQUIRED`, with copyable
+   commands and whitespace separating profiles and action groups. Keep success
+   lines contiguous. Where enable and start/restart are both known to be needed,
+   show two short instruction lines followed by one contiguous command block,
+   enable first. Keep uncertain mutually exclusive start/restart alternatives
+   separate and conditional so they are not blindly copied together. Use bounded read-only
+   `systemctl --user is-active` and `is-enabled` queries after successful service
+   installation: offer start for a confirmed inactive/failed service or restart
+   for an active service, warning about disconnection. For uncertain states show
+   conditional guidance; omit enable only when persistently enabled and otherwise
+   recommend it when disabled or runtime-only, or conditionally if uncertain.
+   Never mutate service state automatically. After successful interactive hook
+   installation, display the same reminder banner as `remote-control --show`
+   after the successful setup summary and before any `ACTION REQUIRED` block.
+   Remaining human actions must be the final output. No reconnect instruction
+   is required. Show only actions applicable to installed components;
+   never show the success summary on preview, prerequisite failure or partial
+   installation. Use bright green for completed operations, bright yellow for all
+   human actions and confirmations, and bright red for failures. Apply ANSI only
+   to terminal streams; keep redirected output plain and labels readable.
+   ExecStartPre updates a single local npm installation to @latest noninteractively (300s timeout); ExecStart launches it directly, with an optional 45s readiness probe and 420s startup timeout. A valid local installation may be used after update failure; no rollback or legacy migration is supported. Logs go to the user journal.
 
    For a one-shot launch, run `few-chat2agent remote-control --once` instead of
    installing the hook or service. It checks for an existing service or named
@@ -167,12 +189,15 @@ operations.
 `few-chat2agent uninstall` explicitly requests removal of the application's
 managed Bash reminder and managed systemd user unit only. It is a human
 terminal operation; the chatbot must not invoke it through the bridge.
-`uninstall --help` is read-only. Require proven quiescence of the relevant
-worker account before mutation, including active tasks, pending quota waits,
-batches, manual activities and unresolved process or coordination protections.
-Use existing verified admission/coordination mechanisms to exclude new work
-during removal; fail closed if ownership, state, quiescence or concurrent
-admission cannot be verified. Do not kill tasks to achieve quiescence.
+`uninstall --help` is read-only. Require confirmation in the human terminal
+before mutation (`[y/N]`, default no). Plain uninstall is an explicit human action
+with responsibility for any disruption of ongoing work. It operates independently
+of orchestration data, even when that data is missing, malformed or incompatible.
+Do not inspect batches, tasks, session leases, runtime ownership or receipts;
+do not acquire orchestration admission locks or attempt to repair runtime state.
+Do not signal coding agents directly. Retain all application data and coordination
+records unchanged. Use only component-level preflight and locking to protect
+unrelated user files and the identity of the managed service.
 
 Preflight both components before mutating either. Remove only one complete
 valid matching managed block from .bashrc, preserving unrelated content,
@@ -182,14 +207,26 @@ its actual systemd FragmentPath, regular-file ownership, managed marker and
 installation identity are verified. Preserve user overrides and customized
 unit content rather than deleting them silently; refuse ambiguous or
 unmanaged components and symlinks. When required, stop and disable the
-verified unit, remove it and reload the user manager; report failures and
+verified unit, remove it and reload the user manager; check successful command
+completion and revalidate file identity before mutation without repeating the
+full systemd preflight after the uninstall's own state changes. Report failures and
 partial effects accurately. Never act on an unrelated unit or process. If
 neither managed component is installed, succeed without mutation; a repeated
 uninstall is safe. Confirm applicable preconditions before changes.
-Do not start a service, remove the source checkout, Python tool, local npm
-dependencies, credentials, config, receipts, backups or coordination data;
-the human may separately run `uv tool uninstall few-chat2agent`. No
-installation, auto-approval or separate uninstall framework is introduced.
+Do not start a service or remove the source checkout, Python tool, local npm
+dependencies, external credentials, configuration or systemd backups. Plain
+uninstall preserves receipts and coordination data. The human may separately
+run `uv tool uninstall few-chat2agent`.
+`uninstall --purge` additionally empties the canonical checkout's private `data/`
+contents after successful component removal, retaining its directory identity
+and the external ownership binding. It must work even without installed
+components. Display the exact path and irreversible loss warning, require the
+operator to stop all work and maintenance, and accept only explicit `PURGE`.
+Do not interpret obsolete history. Hold the account directory lock, refuse
+active execution leases, reject unsafe directory or mount traversal, and unlink
+symlinks without following them. Preserve everything outside `data/` and report
+partial removal accurately. No real purge is performed by the chatbot.
+No installation, auto-approval or separate uninstall framework is introduced.
 
 User documentation keeps a concise README with requirements, installation,
 configuration and uninstall, with no separate requirements or advanced-usage

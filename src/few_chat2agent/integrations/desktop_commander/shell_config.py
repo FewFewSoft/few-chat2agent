@@ -11,6 +11,8 @@ from few_chat2agent.system.setup_bootstrap import (
     atomic_write,
     read_regular,
     render_unit,
+    setup_color,
+    setup_success,
 )
 
 RECOMMENDED = "/bin/sh"
@@ -46,7 +48,11 @@ def read_config(path):
 
 def confirm():
     print(
-        "⚠️ Desktop Commander: a login shell may override the prepared PATH.",
+        setup_color(
+            "⚠️ Desktop Commander: a login shell may override the prepared PATH.",
+            "93",
+            stream=sys.stderr,
+        ),
         file=sys.stderr,
     )
     if not sys.stdin.isatty():
@@ -56,7 +62,11 @@ def confirm():
         )
         return False
     try:
-        answer = input("Configure /bin/sh as the default shell? [Y/n] ").strip().lower()
+        answer = (
+            input(setup_color("Configure /bin/sh as the default shell? [Y/n] ", "93"))
+            .strip()
+            .lower()
+        )
     except (EOFError, KeyboardInterrupt):
         return False
     return answer in ("", "y", "yes")
@@ -131,18 +141,22 @@ def configure_default_shell(home, unit):
             if previously_selected:
                 return True
             if confirm():
-                print(
+                setup_success(
                     "Desktop Commander will initialize its default shell to /bin/sh on first start."
                 )
                 return True
             return False
         if config.get("defaultShell") != RECOMMENDED and confirm():
             update_existing(path, config.get("defaultShell"))
-            print("✅ Desktop Commander default shell: /bin/sh")
+            print(setup_color("✅ Desktop Commander default shell: /bin/sh", "92"))
         return previously_selected
     except (OSError, ValueError, RecursionError, RuntimeError) as error:
         print(
-            f"⚠️ Desktop Commander shell configuration unchanged: {error}",
+            setup_color(
+                f"⚠️ Desktop Commander shell configuration unchanged: {error}",
+                "93",
+                stream=sys.stderr,
+            ),
             file=sys.stderr,
         )
         return previously_selected

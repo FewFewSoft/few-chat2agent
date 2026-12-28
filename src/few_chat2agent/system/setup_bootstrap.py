@@ -24,6 +24,106 @@ class SetupError(Exception):
         self.code = code
 
 
+def setup_color(message, color, *, stream=None):
+    if stream is None:
+        stream = sys.stdout
+    return f"\033[{color}m{message}\033[0m" if stream.isatty() else message
+
+
+def setup_success(message):
+    print(setup_color(f"✓ {message}", "92"))
+
+
+def setup_error(message):
+    print(setup_color(message, "91", stream=sys.stderr), file=sys.stderr)
+
+
+def service_state(query):
+    try:
+        result = subprocess.run(
+            ["systemctl", "--user", query, "desktop-commander.service"],
+            capture_output=True,
+            text=True,
+            timeout=3,
+        )
+    except (OSError, subprocess.TimeoutExpired, UnicodeError):
+        return None
+    state = result.stdout.strip()
+    if query == "is-active":
+        if (result.returncode, state) in ((0, "active"), (3, "inactive"), (3, "failed")):
+            return state
+    elif (result.returncode, state) in (
+        (0, "enabled"),
+        (0, "enabled-runtime"),
+        (1, "disabled"),
+    ):
+        return state
+    return None
+
+
+def show_service_actions(actions):
+    for message, _ in actions:
+        print(message)
+    print()
+    for _, verb in actions:
+        print(setup_color(f"systemctl --user {verb} desktop-commander.service", "93"))
+
+
+def setup_next_steps(mode):
+    service = mode in ("--install-service", "--install-all")
+    setup_success("Setup complete.")
+    if (
+        mode in ("--install-hook", "--install-all")
+        and sys.stdin.isatty()
+        and sys.stderr.isatty()
+    ):
+        from few_chat2agent.system.remote_control import show_reminder
+
+        sys.stdout.flush()
+        try:
+            show_reminder()
+        except (OSError, ValueError) as error:
+            print(
+                f"Reminder unavailable: {error}. Run few-chat2agent remote-control --show.",
+                file=sys.stderr,
+            )
+    if not service:
+        return
+    active = service_state("is-active")
+    enabled = service_state("is-enabled")
+    print()
+    print(setup_color("ACTION REQUIRED", "93"))
+    if service:
+        actions = []
+        if enabled in ("disabled", "enabled-runtime"):
+            actions.append(("Enable automatic service startup.", "enable"))
+        elif enabled != "enabled":
+            show_service_actions(
+                [("If persistent startup is not enabled, enable it:", "enable")]
+            )
+            print()
+        if active in ("inactive", "failed"):
+            actions.append(("Start Desktop Commander.", "start"))
+        elif active == "active":
+            actions.append(
+                ("Restart Desktop Commander (disconnects the bridge).", "restart")
+            )
+        else:
+            if actions:
+                show_service_actions(actions)
+                print()
+                actions = []
+            show_service_actions(
+                [("Start Desktop Commander if it is not running:", "start")]
+            )
+            print()
+            actions.append(
+                ("If already running, restart manually (disconnects the bridge):", "restart")
+            )
+        if actions:
+            show_service_actions(actions)
+
+
 def unit_quote(value):
     escapes = {
         "\\": r"\\",
@@ -155,13 +255,11 @@ def install_hook(home):
         original, info = read_regular(path, ".bashrc")
         desired = hook_content(original or b"")
         if original == desired:
-            print("Reminder hook already current.")
+            setup_success("Reminder hook up to date.")
         else:
             mode = stat.S_IMODE(info.st_mode) if info else 0o600
             atomic_write(path, desired, directory, mode)
-            print(
-                "Reminder hook installed in ~/.bashrc (takes effect in a new interactive Bash)."
-            )
+            setup_success("Reminder hook installed in ~/.bashrc.")
 
 
 def install_service(path, desired):
@@ -185,27 +283,24 @@ def install_service(path, desired):
             atomic_write(pending, b"", directory)
             atomic_write(path, desired, directory)
         elif waiting is None:
-            print("Service content already current.")
+            setup_success("Service desktop-commander up to date.")
 
         if original != desired or waiting is not None:
             result = subprocess.run(["systemctl", "--user", "daemon-reload"]).returncode
             if result:
+                setup_error("Service unit written; daemon-reload failed.")
                 print(
-                    "Service unit written; daemon-reload failed. Rerun --install-service to retry.",
+                    setup_color(
+                        "ACTION REQUIRED: few-chat2agent setup --install-service",
+                        "93",
+                        stream=sys.stderr,
+                    ),
                     file=sys.stderr,
                 )
                 return 128 - result if result < 0 else result
             pending.unlink()
             os.fsync(directory)
-            print("Service unit installed/updated; daemon reloaded.")
-    print("The service updates Desktop Commander before each start.")
-    print("No service was started, stopped, restarted, or enabled.")
-    print(
-        "When ready to disconnect/reconnect manually: systemctl --user restart desktop-commander.service"
-    )
-    print(
-        "Optional boot/login activation: systemctl --user enable desktop-commander.service"
-    )
+            setup_success("Service unit installed/updated; daemon reloaded.")
     return 0
 
 
@@ -219,7 +314,9 @@ def confirm_runtime_ownership():
     )
     try:
         return (
-            input("Commission this checkout? Type YES to continue: ").strip() == "YES"
+            input(
+                setup_color("Commission this checkout? Type YES to continue: ", "93")
+            ).strip() == "YES"
         )
     except (EOFError, KeyboardInterrupt):
         return False
@@ -240,10 +337,13 @@ def main(mode):
         if mode == "--install-all"
         else ("hook" if mode == "--install-hook" else "service",)
     )
-    results = [
-        subprocess.run(public_command("requirements", profile)).returncode
-        for profile in profiles
-    ]
+    results = []
+    for profile in profiles:
+        print(flush=True)
+        results.append(
+            subprocess.run(public_command("requirements", profile)).returncode
+        )
+    print(flush=True)
     result = next((128 - code if code < 0 else code for code in results if code), 0)
     if mode == "--preview":
         print(render_unit(home), end="")
@@ -261,9 +361,8 @@ def main(mode):
                 install_hook(home)
             except (OSError, SetupError):
                 if mode == "--install-all":
-                    print(
-                        "Setup stopped during reminder installation; service step pending.",
-                        file=sys.stderr,
+                    setup_error(
+                        "Setup stopped during reminder installation; service step pending."
                     )
                 raise
         if mode in ("--install-service", "--install-all"):
@@ -279,14 +378,14 @@ def main(mode):
                 )
             except (OSError, SetupError):
                 if mode == "--install-all":
-                    print(
-                        "Partial setup: reminder hook completed; service installation failed.",
-                        file=sys.stderr,
+                    setup_error(
+                        "Partial setup: reminder hook completed; service installation failed."
                     )
                 raise
             if result and mode == "--install-all":
-                print(
-                    "Partial setup: reminder hook completed; service installation failed.",
-                    file=sys.stderr,
+                setup_error(
+                    "Partial setup: reminder hook completed; service installation failed."
                 )
+        if result == 0:
+            setup_next_steps(mode)
     return result

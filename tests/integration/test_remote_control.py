@@ -812,13 +812,13 @@ if module == 'few_chat2agent.system.agent_ancestry' or 'remote-control' in argv:
         )
         os.close(slave)
         output = self.finish((process, master))
-        self.assertIn(b"\x1b[32m", output)
+        self.assertIn(b"\x1b[92m", output)
         self.assertIn("✅ OK".encode(), output)
-        self.assertIn(b"Summary:", output)
+        self.assertNotIn(b"Summary:", output)
         self.stub("codex", "exit 0")
         result = self.run_cli("requirements", "all")
         self.assertEqual(result.returncode, 0, result.stdout)
-        self.assertIn("0 KO", result.stdout)
+        self.assertNotIn("Summary:", result.stdout)
         self.assertNotIn("SKIP", result.stdout)
         default = self.run_cli()
         self.assertEqual(
@@ -940,7 +940,7 @@ if module == 'few_chat2agent.system.agent_ancestry' or 'remote-control' in argv:
 
         failed = self.run_cli("setup", "--install-service")
         self.assertEqual(failed.returncode, 7, failed.stderr)
-        self.assertIn("Rerun --install-service", failed.stderr)
+        self.assertIn("few-chat2agent setup --install-service", failed.stderr)
         self.assertIn("managed unit v2", unit.read_text())
         self.assertTrue(pending.exists())
         self.assertEqual(backup.read_text(), "previous unit\n")
@@ -958,8 +958,15 @@ if module == 'few_chat2agent.system.agent_ancestry' or 'remote-control' in argv:
         self.assertFalse(pending.exists())
         self.assertEqual((unit.stat().st_ino, backup.stat().st_ino), inodes)
         current = self.run_cli("setup", "--install-service")
-        self.assertIn("Service content already current.", current.stdout)
-        self.assertEqual(self.calls.read_text(), "--user daemon-reload\n" * 2)
+        self.assertIn("Service desktop-commander up to date.", current.stdout)
+        self.assertEqual(
+            self.calls.read_text(),
+            "--user daemon-reload\n" * 2
+            + "--user is-active desktop-commander.service\n"
+            + "--user is-enabled desktop-commander.service\n"
+            + "--user is-active desktop-commander.service\n"
+            + "--user is-enabled desktop-commander.service\n",
+        )
 
     def test_default_setup_checks_both_profiles_before_mutation(self):
         rc = self.home / ".bashrc"
@@ -988,7 +995,14 @@ if module == 'few_chat2agent.system.agent_ancestry' or 'remote-control' in argv:
         self.assertEqual(
             original, (rc.read_bytes(), rc.stat().st_ino, unit.stat().st_ino)
         )
-        self.assertEqual(self.calls.read_text(), "--user daemon-reload\n" * 2)
+        self.assertEqual(
+            self.calls.read_text(),
+            "--user daemon-reload\n" * 2
+            + "--user is-active desktop-commander.service\n"
+            + "--user is-enabled desktop-commander.service\n"
+            + "--user is-active desktop-commander.service\n"
+            + "--user is-enabled desktop-commander.service\n",
+        )
 
     def test_service_preview_install_update(self):
         unit = self.home / ".config/systemd/user/desktop-commander.service"
@@ -998,15 +1012,37 @@ if module == 'few_chat2agent.system.agent_ancestry' or 'remote-control' in argv:
         self.assertFalse(self.calls.exists())
         self.assertFalse((self.home / ".local/state/few-chat2agent").exists())
         self.assertEqual(self.run_cli("setup", "--install-service").returncode, 0)
-        self.assertEqual(self.calls.read_text(), "--user daemon-reload\n")
+        self.assertEqual(
+            self.calls.read_text(),
+            "--user daemon-reload\n"
+            + "--user is-active desktop-commander.service\n"
+            + "--user is-enabled desktop-commander.service\n",
+        )
         self.assertEqual(self.run_cli("setup", "--install-service").returncode, 0)
-        self.assertEqual(self.calls.read_text(), "--user daemon-reload\n")
+        self.assertEqual(
+            self.calls.read_text(),
+            "--user daemon-reload\n"
+            + (
+                "--user is-active desktop-commander.service\n"
+                "--user is-enabled desktop-commander.service\n"
+            ) * 2,
+        )
         unit.write_text("old installed unit\n")
         self.assertEqual(self.run_cli("setup", "--install-service").returncode, 0)
         self.assertEqual(
             Path(str(unit) + ".backup").read_text(), "old installed unit\n"
         )
-        self.assertEqual(self.calls.read_text(), "--user daemon-reload\n" * 2)
+        self.assertEqual(
+            self.calls.read_text(),
+            "--user daemon-reload\n"
+            + (
+                "--user is-active desktop-commander.service\n"
+                "--user is-enabled desktop-commander.service\n"
+            ) * 2
+            + "--user daemon-reload\n"
+            + "--user is-active desktop-commander.service\n"
+            + "--user is-enabled desktop-commander.service\n",
+        )
         self.assertEqual(list(self.home.iterdir()), [self.home / ".config"])
         self.assertIn("Restart=always", unit.read_text())
         self.assertIn("StartLimitBurst=5", unit.read_text())

@@ -49,9 +49,12 @@ mutation, preconditions before writing, partial failures, idempotence and absenc
 of start/enable on setup, exclusively with doubles and isolated environments.
 Qualify uninstall solely with fake files and a fake systemd manager: absent
 components and idempotence, valid/malformed hook, foreign or customized unit,
-links and identity, active or uncertain tasks, concurrency, common preconditions
-before mutation, partial failure, preservation of unmanaged content and
-protections. No real uninstall tests.
+links and identity, component-level concurrency, common preconditions before
+mutation, partial failure, preservation of unmanaged content and independence
+from orchestration storage. Test confirmation refusal and interruption; test
+purge only with temporary fixture data, including active leases, foreign
+symlinks, retained directory/binding identity and unchanged external files.
+No real uninstall or purge tests.
 
 Configuration qualification also checks structural equality of Python defaults
 and sample file, missing file and partial overrides, null model/effort combinations,

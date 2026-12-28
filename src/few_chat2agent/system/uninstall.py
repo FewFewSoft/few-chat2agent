@@ -9,6 +9,7 @@ from contextlib import ExitStack
 from pathlib import Path
 
 from few_chat2agent.system import setup_bootstrap as setup
+from few_chat2agent.system.purge_data import prepared_purge
 
 SERVICE = "desktop-commander.service"
 
@@ -215,7 +216,30 @@ def unit_preflight(path, home):
     return original, info, state
 
 
-def main(quiescence):
+def verify_unit_unchanged(path, original, info):
+    current, current_info = owned_file(path)
+    if (
+        current != original
+        or current_info is None
+        or file_identity(current_info) != file_identity(info)
+    ):
+        raise setup.SetupError("Managed unit changed during uninstall")
+
+
+def confirm_uninstall(data):
+    print("Uninstall removes the managed reminder and service.", file=sys.stderr)
+    print("The bridge may disconnect.", file=sys.stderr)
+    try:
+        if data is not None:
+            print(f"PURGE permanently deletes all contents of: {data}", file=sys.stderr)
+            print("Stop all work and maintenance before continuing.", file=sys.stderr)
+            return input("Type PURGE to continue: ").strip() == "PURGE"
+        return input("Proceed with uninstall? [y/N] ").strip().lower() in ("y", "yes")
+    except (EOFError, KeyboardInterrupt):
+        return False
+
+
+def main(*, purge=False):
     human_terminal()
     if not os.environ.get("HOME"):
         raise setup.SetupError("Uninstall requires HOME to be set")
@@ -227,10 +251,14 @@ def main(quiescence):
     unit = config / "systemd/user" / SERVICE
     original, _, desired = hook_preflight(path)
     service, _, _ = unit_preflight(unit, home)
-    if original == desired and service is None:
+    data = setup.bundle_root() / "data" if purge else None
+    if original == desired and service is None and data is None:
         print("No managed components installed.")
         return 0
-    with quiescence(), ExitStack() as held:
+    if not confirm_uninstall(data):
+        print("Uninstall cancelled.")
+        return 0
+    with ExitStack() as held:
         home_fd = held.enter_context(setup.locked_directory(home, nonblocking=True))
         unit_fd = (
             held.enter_context(setup.locked_directory(unit.parent, nonblocking=True))
@@ -241,6 +269,9 @@ def main(quiescence):
         service, service_info, state = unit_preflight(unit, home)
         if service is not None and unit_fd is None:
             raise setup.SetupError("Service appeared during preflight; retry uninstall")
+        purge_contents = (
+            held.enter_context(prepared_purge(data)) if data is not None else None
+        )
         completed = []
         try:
             if service is not None and unit_fd is not None:
@@ -248,26 +279,15 @@ def main(quiescence):
                     manager("stop", SERVICE)
                     completed.append("service stopped")
                     print("Managed service stopped.", flush=True)
-                # Stop must have completed before any further mutation.
-                current, current_info, state = unit_preflight(unit, home)
-                if (
-                    current != service
-                    or file_identity(current_info) != file_identity(service_info)
-                    or state["ActiveState"] != "inactive"
-                ):
-                    raise setup.SetupError("Cannot confirm stopped managed service")
+                # Successful synchronous manager operations establish completion.
+                # Do not require fresh cached unit properties after our mutations.
+                verify_unit_unchanged(unit, service, service_info)
                 if state["UnitFileState"] == "enabled":
                     manager("disable", "--no-reload", SERVICE)
                     completed.append("service disabled")
                     print("Managed service disabled.", flush=True)
-                current, current_info, state = unit_preflight(unit, home)
-                if (
-                    current != service
-                    or file_identity(current_info) != file_identity(service_info)
-                    or state["ActiveState"] != "inactive"
-                    or state["UnitFileState"] != "disabled"
-                ):
-                    raise setup.SetupError("Cannot confirm disabled managed service")
+                verify_unit_unchanged(unit, service, service_info)
+                check_enablement(unit, "disabled")
                 unit.unlink()
                 completed.append("unit removed")
                 print("Managed unit removed; user manager reload pending.", flush=True)
@@ -275,7 +295,7 @@ def main(quiescence):
                 manager("daemon-reload")
                 completed.append("user manager reloaded")
                 print("User manager reloaded.", flush=True)
-                if unit_preflight(unit, home)[0] is not None:
+                if os.path.lexists(unit):
                     raise setup.SetupError("Managed unit appeared after reload")
             if original != desired:
                 current, current_info, _ = hook_preflight(path)
@@ -293,6 +313,10 @@ def main(quiescence):
                     group=info.st_gid,
                 )
                 completed.append("reminder removed")
+            if purge_contents is not None:
+                completed.append("data purge started")
+                purge_contents()
+                completed.append("data purged")
         except (
             OSError,
             ValueError,

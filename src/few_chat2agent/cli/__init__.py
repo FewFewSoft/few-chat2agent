@@ -135,11 +135,12 @@ def bootstrap_command(command, args):
         parser.description = (
             "Remove the managed Bash reminder and user service from a human terminal."
         )
-        parser.parse_args(args)
+        parser.add_argument(
+            "--purge", action="store_true", help="also permanently empty checkout data/"
+        )
+        options = parser.parse_args(args)
         try:
-            from few_chat2agent.orchestration.quiescence import quiescence
-
-            return uninstall.main(quiescence)
+            return uninstall.main(purge=options.purge)
         except setup_bootstrap.SetupError as error:
             print(error, file=sys.stderr)
             return error.code

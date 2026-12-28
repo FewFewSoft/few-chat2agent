@@ -24,6 +24,7 @@ Maintain few-chat2agent directly or through isolated delegation.
 ## Step 2 — Verify quiescence
 
 - Verify the canonical checkout before checking quiescence. Review interrupted work and any supervisors or reservations outside the local registry.
+- A fresh or purged runtime without task or reservation directories is idle only when no other coordination evidence is present. Allow ordinary model catalog, unlaunched manifest storage and the verified maintenance marker; do not treat a partially missing or unsafe registry as idle.
 - From that root, run `FEW_CHAT2AGENT_CONVERSATION=<id> python3 -I -B convention/opt-ins/selfcare.py begin` in a dedicated opening call. Substitute the conversation's random 32-character lowercase hex ID. Reuse this prefix and ID for every action.
 - `begin` checks tasks and locks and performs steps 3–4. On uncertain state or failure, stop and report. Never edit or broadcast on a blocked opening.
 

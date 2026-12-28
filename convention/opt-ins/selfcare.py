@@ -13,6 +13,17 @@ from uuid import UUID
 
 
 def quiet(data):
+    # A fresh or purged runtime has not created coordination records yet.
+    # Do not interpret missing state as idle if any other evidence exists.
+    if not os.path.lexists(data / "tasks") and not os.path.lexists(data / "locks"):
+        entries = set(os.listdir(data))
+        if entries <= {"model-catalog.json", "manifests", "SELFCARE"}:
+            for name in entries:
+                info = (data / name).lstat()
+                expected = stat.S_ISDIR if name == "manifests" else stat.S_ISREG
+                if not expected(info.st_mode) or info.st_uid != os.getuid():
+                    raise ValueError(f"Unsafe initial runtime entry: {name}")
+            return
     registry = json.loads((data / "tasks/tasks.json").read_text())
     tasks = registry["tasks"]
     if (
