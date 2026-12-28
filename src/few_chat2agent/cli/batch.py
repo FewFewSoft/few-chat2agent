@@ -24,29 +24,45 @@ def main(argv=None):
         raise ValueError("Private CLI execution is disabled")
     parser = argparse.ArgumentParser(
         prog=shlex.join(public_command("batch")),
-        description="Run a cooperative Codex batch",
+        description="Schedule and manage coordinated tasks.",
     )
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("run").add_argument("manifest", type=Path)
-    commands.add_parser("status").add_argument("id")
-    resume = commands.add_parser("resume")
-    resume.add_argument("id")
+    commands.add_parser(
+        "run",
+        help="Execute a batch manifest",
+        description="Execute a batch manifest.",
+    ).add_argument("manifest", type=Path, help="Path to the batch manifest")
+    commands.add_parser(
+        "status", help="Display batch status", description="Display batch status."
+    ).add_argument("id", help="Full batch identifier")
+    resume = commands.add_parser(
+        "resume", help="Resume an existing batch", description="Resume an existing batch."
+    )
+    resume.add_argument("id", help="Full batch identifier")
     resume.add_argument(
         "--retry-failed",
         action="store_true",
-        help="Explicitly authorize recovery of confirmed failures",
+        help="Authorize recovery of confirmed failures",
     )
     resume.add_argument(
         "--project",
         action="append",
         default=[],
-        help="Original authorized canonical resource root (repeat)",
+        help="Specify an originally authorized project (repeat)",
     )
     resume.add_argument(
-        "--accept-partial", action="append", default=[], metavar="TASK_ID"
+        "--accept-partial",
+        action="append",
+        default=[],
+        metavar="TASK_ID",
+        help="Accept a partial task outcome",
     )
     resume.add_argument(
-        "--resolved-blocked", action="append", default=[], metavar="TASK_ID"
+        "--resolved-blocked",
+        action="append",
+        default=[],
+        metavar="TASK_ID",
+        help="Confirm a blocked task has been resolved",
     )
     args = parser.parse_args(argv)
     target = str(args.manifest if args.command == "run" else args.id)

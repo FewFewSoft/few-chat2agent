@@ -7,6 +7,7 @@ import sys
 from importlib import metadata
 from pathlib import Path
 
+from few_chat2agent.cli.help_text import help_rows
 from few_chat2agent.integrations.codex.env import load_toolchain as load_codex_toolchain
 from few_chat2agent.integrations.desktop_commander.env import (
     load_toolchain as load_desktop_toolchain,
@@ -14,21 +15,21 @@ from few_chat2agent.integrations.desktop_commander.env import (
 from few_chat2agent.system import runtime_context
 from few_chat2agent.system.bundle import public_command
 
-COMMANDS = (
-    "run",
-    "batch",
-    "tasks",
-    "monitor",
-    "manual",
-    "notify",
-    "cancel-quota-wait",
-    "models",
-    "setup",
-    "uninstall",
-    "requirements",
-    "banner",
-    "bridge",
-)
+COMMANDS = {
+    "run": "Run a coding agent task",
+    "batch": "Schedule and manage coordinated tasks",
+    "tasks": "Inspect and abort tasks",
+    "monitor": "Open the interactive worker monitor",
+    "manual": "Track manual tasks",
+    "notify": "Report agent task lifecycle events",
+    "cancel-quota-wait": "Cancel pending quota retries",
+    "models": "Inspect and refresh the model catalog",
+    "setup": "Install worker integration components",
+    "uninstall": "Remove worker integration components",
+    "requirements": "Check worker prerequisites",
+    "banner": "Display the worker preparation banner",
+    "bridge": "Manage the Desktop Commander bridge",
+}
 
 
 def main(argv=None):
@@ -55,6 +56,20 @@ def main(argv=None):
             "       " + executable + " --version",
             file=sys.stdout if help_requested else sys.stderr,
         )
+        if help_requested:
+            print("\nCoordinate coding agents and worker integration.\n")
+            print(help_rows("Commands", tuple(COMMANDS.items())))
+            print()
+            print(
+                help_rows(
+                    "Options",
+                    (
+                        ("-h, --help", "Show this help message and exit"),
+                        ("--version", "Show the application version"),
+                    ),
+                )
+            )
+            print("\nWithout arguments, check all worker prerequisites.")
         return 0 if help_requested else 2
     command, *args = args
     try:
@@ -69,7 +84,12 @@ def main(argv=None):
             "bridge",
         ):
             return bootstrap_command(command, args)
-        if command in ("run", "batch") and args not in (["-h"], ["--help"]):
+        help_requested = args in (["-h"], ["--help"]) or (
+            command == "batch"
+            and args[:1] in (["run"], ["status"], ["resume"])
+            and args[1:] in (["-h"], ["--help"])
+        )
+        if command in ("run", "batch") and not help_requested:
             load_codex_toolchain()
         if command == "run":
             from few_chat2agent.cli import run
@@ -102,7 +122,24 @@ def main(argv=None):
                 print(
                     "Usage: "
                     + shlex.join(public_command("models"))
-                    + " {status,refresh}"
+                    + " {status,refresh}\n\n"
+                    + COMMANDS["models"]
+                    + ".\n\n"
+                    + help_rows(
+                        "Commands",
+                        (
+                            ("status", "Display the local model catalog"),
+                            (
+                                "refresh",
+                                "Refresh the catalog from the native local cache",
+                            ),
+                        ),
+                    )
+                    + "\n\n"
+                    + help_rows(
+                        "Options",
+                        (("-h, --help", "Show this help message and exit"),),
+                    )
                 )
                 return 0
             return model_catalog.main(args)
@@ -128,15 +165,19 @@ def main(argv=None):
 def bootstrap_command(command, args):
     import argparse
 
-    parser = argparse.ArgumentParser(prog=shlex.join(public_command(command)))
+    parser = argparse.ArgumentParser(
+        prog=shlex.join(public_command(command)),
+        description=COMMANDS[command] + ".",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
     if command == "uninstall":
         from few_chat2agent.system import setup_bootstrap, uninstall
 
-        parser.description = (
-            "Remove the managed Bash reminder and user service from a human terminal."
-        )
+        parser.epilog = "Run from a human terminal. Do not invoke through the bridge."
         parser.add_argument(
-            "--purge", action="store_true", help="also permanently empty checkout data/"
+            "--purge",
+            action="store_true",
+            help="Also permanently delete all application data",
         )
         options = parser.parse_args(args)
         try:
@@ -152,6 +193,16 @@ def bootstrap_command(command, args):
             choices=("hook", "service", "tools", "all"),
             nargs="?",
             default="all",
+            help="Select the requirements profile",
+        )
+        parser.epilog = help_rows(
+            "Profiles",
+            (
+                ("hook", "Check shell reminder requirements"),
+                ("service", "Check bridge service requirements"),
+                ("tools", "Check coding agent requirements"),
+                ("all", "Check all requirements (default)"),
+            ),
         )
         profile = parser.parse_args(args).profile
         if profile in ("service", "tools", "all"):
@@ -167,29 +218,41 @@ def bootstrap_command(command, args):
     if command == "banner":
         from few_chat2agent.system import banner
 
-        parser.description = "Display the worker preparation banner."
         parser.add_argument(
             "--hook",
             action="store_true",
-            help="display only in an eligible interactive shell",
+            help="Display only in eligible interactive shells",
         )
         return banner.main(hook=parser.parse_args(args).hook)
     modes = {
-        "setup": ("preview", "install-hook", "install-service"),
-        "bridge": (
-            "update",
-            "service",
-            "readiness",
-            "service-result",
-            "foreground",
-            "inside-tmux",
-        ),
+        "setup": {
+            "preview": "Preview the service configuration",
+            "install-hook": "Install only the shell banner",
+            "install-service": "Install only the user service",
+        },
+        "bridge": {
+            "update": "Update the local bridge installation",
+            "service": "Run the bridge as a user service",
+            "readiness": "Check service readiness",
+            "service-result": "Record the service result",
+            "foreground": "Run the bridge in the foreground",
+            "inside-tmux": "Run inside a managed tmux session",
+        },
     }
     group = parser.add_mutually_exclusive_group()
-    for mode in modes[command]:
+    for mode, description in modes[command].items():
         group.add_argument(
-            "--" + mode, dest="mode", action="store_const", const="--" + mode
+            "--" + mode,
+            dest="mode",
+            action="store_const",
+            const="--" + mode,
+            help=description,
         )
+    parser.epilog = (
+        "Without options, install both components."
+        if command == "setup"
+        else "Without options, run the bridge in a detached tmux session."
+    )
     mode = parser.parse_args(args).mode
     if command == "setup":
         from few_chat2agent.system import setup_bootstrap

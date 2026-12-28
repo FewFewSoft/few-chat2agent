@@ -7,7 +7,9 @@ Keep each contract at the lowest test level that can verify it without losing
 coverage. Retain integration checks when they add a distinct system-boundary
 guarantee. Avoid duplicate fixtures for the same behavior and hard-coded release
 versions; compare project metadata with the lockfile. Preserve exact user-facing
-text, formatting and convention contracts. Use representative unsupported-format
+text, formatting and convention contracts. Test each public CLI help screen
+for its description and the short explanation of each exposed command, action,
+argument and option, including batch subcommands, without operational effects. Use representative unsupported-format
 fixtures to verify safe rejection, not compatibility.
 Inject configuration, coordination paths and notifications before importing the
 relevant modules, without import side effects. Use only fixtures, simulated clocks

@@ -562,7 +562,8 @@ def run(screen, title=None):
 
 def main(args):
     parser = argparse.ArgumentParser(
-        prog=shlex.join(public_command("monitor")), description=__doc__
+        prog=shlex.join(public_command("monitor")),
+        description="Open the interactive worker monitor.",
     )
     parser.parse_args(args)
     if not sys.stdin.isatty() or not sys.stdout.isatty():

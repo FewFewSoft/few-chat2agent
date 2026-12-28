@@ -5,6 +5,7 @@ import json
 import shlex
 import sys
 
+from few_chat2agent.cli.help_text import help_rows
 from few_chat2agent.coordination import emergency_abort, project_lock
 from few_chat2agent.orchestration.tasks.task_manager import batch_action, task_action
 from few_chat2agent.system.bundle import public_command
@@ -12,18 +13,30 @@ from few_chat2agent.system.bundle import public_command
 
 def main(argv=None):
     parser = argparse.ArgumentParser(
-        prog=shlex.join(public_command("tasks")), description=__doc__
+        prog=shlex.join(public_command("tasks")),
+        description="Inspect and abort tasks.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=help_rows(
+            "Actions",
+            (
+                ("list", "List tasks within the current scope"),
+                ("status", "Inspect a task or batch"),
+                ("abort", "Abort a task or batch"),
+                ("task", "Target an individual task"),
+                ("batch", "Target an entire batch"),
+            ),
+        ),
     )
-    parser.add_argument("project")
-    parser.add_argument("action", choices=("list", "status", "abort"))
-    parser.add_argument("kind", nargs="?", choices=("task", "batch"))
-    parser.add_argument("id", nargs="?")
+    parser.add_argument("project", help="Target project")
+    parser.add_argument("action", choices=("list", "status", "abort"), help="Task action")
+    parser.add_argument("kind", nargs="?", choices=("task", "batch"), help="Target kind")
+    parser.add_argument("id", nargs="?", help="Full task or batch identifier")
     parser.add_argument(
         "--batch-project",
         action="append",
         default=[],
         metavar="PROJECT",
-        help="Additional explicitly authorized primary project (repeat for each batch project)",
+        help="Include an additional authorized batch project (repeat)",
     )
     args = parser.parse_args(argv)
     try:

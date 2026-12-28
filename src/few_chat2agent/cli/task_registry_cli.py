@@ -8,6 +8,7 @@ import sys
 import time
 from functools import partial
 
+from few_chat2agent.cli.help_text import help_rows
 from few_chat2agent.config import handoff_config
 from few_chat2agent.coordination.task_registry import (
     UnknownTask,
@@ -38,6 +39,44 @@ def cli_notify(
         print(token, flush=True)
 
 
+def registry_help(usage, *, manual):
+    print(usage)
+    print(
+        "\nTrack manual tasks.\n"
+        if manual
+        else "\nReport agent task lifecycle events.\n"
+    )
+    print(
+        help_rows(
+            "Commands",
+            (
+                ("start", "Register a new task"),
+                ("end", "Report task completion"),
+                ("status", "Display active task count"),
+            ),
+        )
+    )
+    arguments = [
+        ("PROJECT", "Target project"),
+        ("LABEL", "Short task description"),
+        ("TOKEN", "Task token returned by start"),
+        ("EXIT_CODE", "Actual task exit status"),
+    ]
+    if not manual:
+        arguments += [
+            ("CODEX_PID", "Coding agent process ID"),
+            ("RESUME_ID", "Existing Codex session ID"),
+            ("METADATA_FILE", "Path to captured execution metadata"),
+        ]
+    print()
+    print(help_rows("Arguments", arguments))
+    options = [("-h, --help", "Show this help message and exit")]
+    if manual:
+        options.append(("--outcome warning", "Report completion with a warning"))
+    print()
+    print(help_rows("Options", options))
+
+
 def main(args, *, manual=False, cancel=False):
     executable = shlex.join(public_command())
     usage = f"Usage: {executable} notify start PROJECT LABEL [CODEX_PID [RESUME_ID]] | end TOKEN EXIT_CODE [METADATA_FILE] | status"
@@ -45,7 +84,7 @@ def main(args, *, manual=False, cancel=False):
     if manual:
         usage = f"Usage: {executable} manual start PROJECT LABEL | end TOKEN EXIT_CODE [--outcome warning] | status"
         if args in (["-h"], ["--help"]):
-            print(usage)
+            registry_help(usage, manual=True)
             return 0
         arity = {"start": 3, "end": 3, "status": 1}.get(command)
         if arity is None:
@@ -57,7 +96,7 @@ def main(args, *, manual=False, cancel=False):
             return 2
 
     if not manual and not cancel and args in (["-h"], ["--help"]):
-        print(usage)
+        registry_help(usage, manual=False)
         return 0
 
     if cancel:
@@ -72,6 +111,17 @@ def main(args, *, manual=False, cancel=False):
             return 2
         if args[0] in ("-h", "--help"):
             print(cancel_usage)
+            print()
+            print(
+                help_rows(
+                    "Arguments and options",
+                    (
+                        ("TASK_ID", "Cancel the retry for a specific task"),
+                        ("--all", "Cancel all pending automatic quota retries"),
+                        ("-h, --help", "Show this help message and exit"),
+                    ),
+                )
+            )
             return 0
         if args[0] == "--all":
             count = cancel_all_quota_waits()
