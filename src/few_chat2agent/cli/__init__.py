@@ -47,7 +47,7 @@ def main(argv=None):
         print(f"few-chat2agent {version}")
         return 0
     if not args:
-        args = ["requirements", "all"]
+        args = ["--help"]
     if args[0] not in COMMANDS:
         help_requested = args in (["-h"], ["--help"])
         executable = shlex.quote(str(Path(sys.prefix) / "bin/few-chat2agent"))
@@ -69,7 +69,6 @@ def main(argv=None):
                     ),
                 )
             )
-            print("\nWithout arguments, check all worker prerequisites.")
         return 0 if help_requested else 2
     command, *args = args
     try:

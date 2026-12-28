@@ -827,10 +827,20 @@ if module == 'few_chat2agent.system.agent_ancestry' or 'banner' in argv:
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertNotIn("Summary:", result.stdout)
         self.assertNotIn("SKIP", result.stdout)
+        default_profile = self.run_cli("requirements")
+        self.assertEqual(
+            (default_profile.returncode, default_profile.stdout, default_profile.stderr),
+            (result.returncode, result.stdout, result.stderr),
+        )
         default = self.run_cli()
+        help_result = self.run_cli("--help")
+        self.assertEqual(default.returncode, 0)
+        self.assertEqual(default.stderr, "")
+        self.assertIn("Commands:", default.stdout)
+        self.assertNotIn("Requirements profile:", default.stdout)
         self.assertEqual(
             (default.returncode, default.stdout, default.stderr),
-            (result.returncode, result.stdout, result.stderr),
+            (help_result.returncode, help_result.stdout, help_result.stderr),
         )
 
     def test_missing_path_python_does_not_create_environment(self):

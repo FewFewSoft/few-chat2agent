@@ -36,10 +36,10 @@
    the same valid binding without prompting, refuse ambiguous or conflicting
    state, and never commission during preview or requirements. Never
    start or enable the service automatically; report any partial failure.
-   Plain `few-chat2agent` performs exactly `requirements all`; explicit
+   Plain `few-chat2agent` displays the same help as `--help` without running
+   checks. `few-chat2agent requirements` defaults to `all`; explicit
    `requirements hook`, `service`, `tools`, or `all` gives a read-only prerequisite report.
-   Distinguish persistent-only and hook-only requirements from one-shot;
-   no argument triggers only read-only verification. `--help` does not run checks. OK/KO rows for only the selected profile and a summary
+   Distinguish persistent-only and hook-only requirements from one-shot. OK/KO rows for only the selected profile and a summary
    use bright green/red on a terminal and plain text when redirected. Show
    numerical summaries only on failure. Exit status is 0 when
    the selected profile passes, 1 for missing requirements, and 2 for invalid usage.

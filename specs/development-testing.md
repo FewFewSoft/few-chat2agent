@@ -52,7 +52,8 @@ Format qualification checks exact type/version pairs for every writer/reader,
 errors before use, old formats without type, invalid versions and confusion between
 types, without losing barriers. Check manifest and snapshots, receipts, evidence
 and functional result, cache and registry; no change to external native streams.
-Check CLI without arguments (requirements all and full setup), help without
+Check that the bare CLI is identical to help without prerequisite checks,
+requirements defaults to all and setup defaults to full setup. Verify help without
 mutation, preconditions before writing, partial failures, idempotence and absence
 of start/enable on setup, exclusively with doubles and isolated environments.
 Qualify uninstall solely with fake files and a fake systemd manager: absent

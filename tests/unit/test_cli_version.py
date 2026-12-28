@@ -58,6 +58,19 @@ class CliVersionTests(unittest.TestCase):
         self.assertEqual(self.stderr.getvalue(), "")
         self.version.assert_not_called()
 
+    def test_no_arguments_is_identical_to_help(self):
+        self.assertEqual(cli.main(["--help"]), 0)
+        expected = self.stdout.getvalue()
+        self.assertIn("Commands:", expected)
+        for args in ([], ["-h"]):
+            with self.subTest(args=args):
+                self.stdout.seek(0)
+                self.stdout.truncate(0)
+                self.assertEqual(cli.main(args), 0)
+                self.assertEqual(self.stdout.getvalue(), expected)
+        self.assertEqual(self.stderr.getvalue(), "")
+        self.version.assert_not_called()
+
     def test_removed_release_command_is_rejected(self):
         self.assertEqual(cli.main(["release", "--help"]), 2)
         self.assertEqual(self.stdout.getvalue(), "")

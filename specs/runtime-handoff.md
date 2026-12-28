@@ -22,7 +22,8 @@ Setup checks all selected requirements before any mutation (both profiles for
 plain setup); a partial failure is reported accurately without silently
 starting or enabling a service. Preview reports missing requirements without
 writing files. `few-chat2agent` with no arguments is equivalent to
-`few-chat2agent requirements all`. `--help` remains usage only.
+`few-chat2agent --help` and runs no checks. `few-chat2agent requirements`
+is equivalent to `few-chat2agent requirements all`.
 `few-chat2agent requirements hook|service|tools|all` is read-only and never
 installs or downloads dependencies. The all profile distinguishes prerequisites
 for one-shot from persistent-only and hook-only checks; its exit status remains

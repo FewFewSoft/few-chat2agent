@@ -289,7 +289,7 @@ class BootstrapDefaultsTests(unittest.TestCase):
             patch.object(check_requirements, "main", return_value=1) as requirements,
             redirect_stdout(io.StringIO()),
         ):
-            self.assertEqual(cli.main([]), 1)
+            self.assertEqual(cli.main(["requirements"]), 1)
             self.assertEqual(cli.main(["requirements", "all"]), 1)
             self.assertEqual(requirements.call_count, 2)
             requirements.assert_called_with("all")
