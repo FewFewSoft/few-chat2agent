@@ -61,6 +61,7 @@ class CommandsDocumentationTests(unittest.TestCase):
                 "HTML_MOCKUP.md",
                 "INLINE_NOTIFICATIONS.md",
                 "PLAYGROUND.md",
+                "OFFLINE_ASSISTANCE.md",
                 "SELFCARE.md",
                 "SPEC_FIRST.md",
                 "SUBAGENTS.md",
@@ -492,6 +493,30 @@ class CommandsDocumentationTests(unittest.TestCase):
         ):
             with self.subTest(rule=rule):
                 self.assertIn(rule, rules)
+
+    def test_offline_assistance_contract(self):
+        opt_in = (FOUNDATION.parent / "opt-ins/OFFLINE_ASSISTANCE.md").read_text()
+        rules = " ".join(opt_in.split())
+        for rule in (
+            "explicitly requests OFFLINE_ASSISTANCE by name",
+            "inactive by default",
+            "Activation grants no permissions",
+            "one directly pasteable block",
+            "one paste in and one paste out",
+            "Clear the terminal display at the start",
+            "Include exits for interactive sessions",
+            "one elevation per host and sequence",
+            "Downloads directory",
+            "file explorer with the result selected",
+            "exportable Markdown checkpoint",
+            "designate a project and location on the worker",
+            "explicit approval before creating or updating files",
+            "Distinguish proposed, executed and validated operations",
+        ):
+            with self.subTest(rule=rule):
+                self.assertIn(rule, rules)
+        self.assertIn("../FOUNDATION.md", opt_in)
+        self.assertNotRegex(opt_in, r"(?m)^## !")
 
     def test_subagents_opt_in_preserves_parent_scope(self):
         reference = "opt-ins/SUBAGENTS.md"

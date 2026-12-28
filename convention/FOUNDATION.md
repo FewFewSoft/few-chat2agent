@@ -38,6 +38,7 @@ These instructions do not define API roles or native skills.
 | `INLINE_NOTIFICATIONS` | `opt-ins/INLINE_NOTIFICATIONS.md` | Direct work notifications. |
 | `SELFCARE` | `opt-ins/SELFCARE.md` | Orchestrator maintenance. |
 | `PLAYGROUND` | `opt-ins/PLAYGROUND.md` | Isolated experimentation. |
+| `OFFLINE_ASSISTANCE` | `opt-ins/OFFLINE_ASSISTANCE.md` | Assistance without direct access to the target environment. |
 
 ## Rules and authorization
 
