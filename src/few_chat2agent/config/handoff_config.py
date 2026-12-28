@@ -93,9 +93,7 @@ class NotificationSettings:
     broadcast: BroadcastSettings = BroadcastSettings()
 
     def rings_for_task(self, *, in_batch: bool = False) -> bool:
-        return self.bell == "all" or (
-            self.bell == "final" and not in_batch
-        )
+        return self.bell == "all" or (self.bell == "final" and not in_batch)
 
 
 @dataclass(frozen=True)

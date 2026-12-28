@@ -50,7 +50,9 @@ class CommandsDocumentationTests(unittest.TestCase):
         ):
             with self.subTest(path=path):
                 self.assertIn(reference, (ROOT / path).read_text())
-                self.assertEqual(((ROOT / path).parent / reference).resolve(), FOUNDATION)
+                self.assertEqual(
+                    ((ROOT / path).parent / reference).resolve(), FOUNDATION
+                )
         self.assertEqual(
             {p.name for p in (ROOT / "convention/opt-ins").glob("*.md")},
             {
@@ -67,8 +69,12 @@ class CommandsDocumentationTests(unittest.TestCase):
 
     def test_foundation_lists_each_native_command_and_keeps_combined_example(self):
         foundation = FOUNDATION.read_text()
-        self.assertEqual(set(re.findall(r"^## !(\w+)", foundation, re.MULTILINE)), COMMANDS)
-        self.assertEqual(set(re.findall(r"^\| `!(\w+)", foundation, re.MULTILINE)), COMMANDS)
+        self.assertEqual(
+            set(re.findall(r"^## !(\w+)", foundation, re.MULTILINE)), COMMANDS
+        )
+        self.assertEqual(
+            set(re.findall(r"^\| `!(\w+)", foundation, re.MULTILINE)), COMMANDS
+        )
         self.assertIn("`!status full !commit !todo`", foundation)
 
     def test_convention_commands_have_a_common_section(self):
@@ -81,7 +87,9 @@ class CommandsDocumentationTests(unittest.TestCase):
                     self.assertEqual(document.count("\n# Commands\n"), 1)
                     before, after = document.split("\n# Commands\n", 1)
                     self.assertNotRegex(before, r"(?m)^## !")
-                    self.assertEqual(len(re.findall(r"^## !", after, re.MULTILINE)), len(commands))
+                    self.assertEqual(
+                        len(re.findall(r"^## !", after, re.MULTILINE)), len(commands)
+                    )
                 else:
                     self.assertNotIn("\n# Commands\n", document)
 
@@ -175,7 +183,10 @@ class CommandsDocumentationTests(unittest.TestCase):
 
     def test_lint_checks_precede_single_safe_correction(self):
         section = " ".join(
-            FOUNDATION.read_text().split("## !lint\n\n", 1)[1].split("## !test", 1)[0].split()
+            FOUNDATION.read_text()
+            .split("## !lint\n\n", 1)[1]
+            .split("## !test", 1)[0]
+            .split()
         )
         for rule in (
             "no concurrent task",
@@ -292,7 +303,10 @@ class CommandsDocumentationTests(unittest.TestCase):
         self.assertIn("Do not change", mockup)
         self.assertNotIn("## !syncback", mockup)
         self.assertIn("final human visual validation", mockup)
-        self.assertIn("Treat incompatibilities requiring human decisions as decision points", mockup)
+        self.assertIn(
+            "Treat incompatibilities requiring human decisions as decision points",
+            mockup,
+        )
         self.assertIn("Follow the approved execution mode when BATCH is active", mockup)
         self.assertIn("Preserve both validation gates", mockup)
 
@@ -300,9 +314,7 @@ class CommandsDocumentationTests(unittest.TestCase):
         prompt = FOUNDATION.read_text()
         reference = "opt-ins/USER_PROFILE.md"
         self.assertIn(reference, prompt)
-        self.assertIn(
-            "Read after explicit activation by name", prompt
-        )
+        self.assertIn("Read after explicit activation by name", prompt)
         skill = (ROOT / "convention" / reference).read_text()
         self.assertIn("explicitly requests", skill)
         self.assertIn("collaboration and development preferences", skill)
@@ -318,7 +330,10 @@ class CommandsDocumentationTests(unittest.TestCase):
         spec = (ROOT / "specs/workflow-commands.md").read_text()
         section = spec.split("## User profile\n", 1)[1].split("\n## ", 1)[0]
         for document in (skill, section):
-            self.assertEqual(set(re.findall(r"~/user-profile/[^`\s]+", document)), {"~/user-profile/PROFILE.md"})
+            self.assertEqual(
+                set(re.findall(r"~/user-profile/[^`\s]+", document)),
+                {"~/user-profile/PROFILE.md"},
+            )
             self.assertIn("An empty profile is valid", document)
             self.assertNotIn("templates/", document)
 
@@ -355,7 +370,9 @@ class CommandsDocumentationTests(unittest.TestCase):
             path.read_text() for path in (FOUNDATION.parent / "opt-ins").glob("*.md")
         )
         for document in documents:
-            self.assertNotRegex(document, r"(?i)\b(chatgpt|desktop commander|codex|linux)\b")
+            self.assertNotRegex(
+                document, r"(?i)\b(chatgpt|desktop commander|codex|linux)\b"
+            )
 
     def test_selfcare_requires_activated_mode_and_approved_scope(self):
         foundation = " ".join(FOUNDATION.read_text().split())
@@ -443,9 +460,7 @@ class CommandsDocumentationTests(unittest.TestCase):
             "Do not include cardinalities or placeholders in actual conventions",
             " ".join(opt_in.split()),
         )
-        self.assertNotRegex(
-            without_code_fences(opt_in), r"(?m)^#+ .+ \(0\.\.[1n]\)$"
-        )
+        self.assertNotRegex(without_code_fences(opt_in), r"(?m)^#+ .+ \(0\.\.[1n]\)$")
 
     def test_selfcare_has_ordered_global_maintenance_procedure(self):
         opt_in = (FOUNDATION.parent / "opt-ins/SELFCARE.md").read_text()

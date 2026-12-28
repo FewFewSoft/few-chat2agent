@@ -202,8 +202,11 @@ def read_state(directory):
                 or ".." in Path(task["scope"][1]).parts
                 or "\0" in task["scope"][1]
             )
-            or "scope" in task and "batch_id" not in task
-            or "scope" not in task and "batch_id" in task and task["batch_id"] is None
+            or "scope" in task
+            and "batch_id" not in task
+            or "scope" not in task
+            and "batch_id" in task
+            and task["batch_id"] is None
             or task.get("batch_id") is not None
             and (
                 not isinstance(task["batch_id"], str)
@@ -214,7 +217,8 @@ def read_state(directory):
                 type(task["finished"]) not in (int, float)
                 or not 0 <= task["finished"] <= 1e12
                 or type(task.get("exit_code")) is not int
-                or not task.get("scope") and "outcome" not in task
+                or not task.get("scope")
+                and "outcome" not in task
             )
             or "outcome" in task
             and (
@@ -223,7 +227,8 @@ def read_state(directory):
                 or type(task.get("cancelled")) is not bool
                 or not isinstance(task["outcome"], str)
                 or (task["outcome"] == "cancelled") != task["cancelled"]
-                or task["outcome"] not in (
+                or task["outcome"]
+                not in (
                     "succeeded",
                     "warning",
                     "partial",

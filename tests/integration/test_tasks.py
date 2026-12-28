@@ -72,7 +72,9 @@ class TaskTests(unittest.TestCase):
         if section == "codex":
             config.setdefault("agents", {}).setdefault("codex", {}).update(values)
         elif section == "broadcast":
-            config.setdefault("notifications", {}).setdefault("broadcast", {}).update(values)
+            config.setdefault("notifications", {}).setdefault("broadcast", {}).update(
+                values
+            )
         else:
             config.setdefault(section, {}).update(values)
         path.write_text(json.dumps(config))
@@ -95,7 +97,11 @@ class TaskTests(unittest.TestCase):
         return json.loads((self.registry / "tasks.json").read_text())["tasks"]
 
     def active_state(self):
-        return {token: task for token, task in self.state().items() if "finished" not in task}
+        return {
+            token: task
+            for token, task in self.state().items()
+            if "finished" not in task
+        }
 
     def registry_module(self):
         from few_chat2agent.coordination import task_registry
@@ -1180,7 +1186,9 @@ class TaskTests(unittest.TestCase):
                 list(range(10, 20)),
             )
             self.assertEqual(set(self.active_state()), set(tokens[10:]))
-            self.assertTrue(all('finished' in self.state()[token] for token in tokens[:10]))
+            self.assertTrue(
+                all("finished" in self.state()[token] for token in tokens[:10])
+            )
             duplicates = list(
                 pool.map(lambda _: self.run_task("end", tokens[10], "0"), range(6))
             )
@@ -1224,7 +1232,7 @@ class TaskTests(unittest.TestCase):
 
         def record(directory, state):
             save(directory, state)
-            counts.append(sum('finished' not in task for task in state.values()))
+            counts.append(sum("finished" not in task for task in state.values()))
 
         def notify(message, phase, code, **details):
             events.append((phase, message))
@@ -1250,9 +1258,7 @@ class TaskTests(unittest.TestCase):
             self.assertIn(f"🤖 {count} ", message)
         self.assertEqual(len(self.active_state()), 10)
         self.assertEqual(len(self.state()), 20)
-        self.assertTrue(
-            all(t["mode"] == "Codex" for t in self.active_state().values())
-        )
+        self.assertTrue(all(t["mode"] == "Codex" for t in self.active_state().values()))
 
     def test_corrupt_entries_reject_end_without_mutation(self):
         token = self.start().stdout.strip()
@@ -1466,7 +1472,7 @@ class TaskTests(unittest.TestCase):
         self.assertIn(token, self.state())
         self.assertEqual(self.run_task("end", token, "0").returncode, 0)
         self.assertEqual(set(self.active_state()), {other})
-        self.assertEqual(self.state()[token]['outcome'], 'succeeded')
+        self.assertEqual(self.state()[token]["outcome"], "succeeded")
 
     def test_runner_stdin_nvm_exit_and_shared_count(self):
         self.start()
@@ -2334,8 +2340,12 @@ class TaskTests(unittest.TestCase):
         output = io.StringIO()
         with patch.object(module.os, "listdir", return_value=[entry]):
             module.deliver(
-                "🤖 0 ✅ END Codex [p] duration: 2s", "END", 0, output,
-                bell=True, broadcast=True,
+                "🤖 0 ✅ END Codex [p] duration: 2s",
+                "END",
+                0,
+                output,
+                bell=True,
+                broadcast=True,
             )
         self.assertNotIn("\x1b", output.getvalue())
         payload = os.read(master, 4096)

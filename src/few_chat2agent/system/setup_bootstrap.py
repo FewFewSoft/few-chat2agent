@@ -50,7 +50,11 @@ def service_state(query):
         return None
     state = result.stdout.strip()
     if query == "is-active":
-        if (result.returncode, state) in ((0, "active"), (3, "inactive"), (3, "failed")):
+        if (result.returncode, state) in (
+            (0, "active"),
+            (3, "inactive"),
+            (3, "failed"),
+        ):
             return state
     elif (result.returncode, state) in (
         (0, "enabled"),
@@ -118,7 +122,10 @@ def setup_next_steps(mode):
             )
             print()
             actions.append(
-                ("If already running, restart manually (disconnects the bridge):", "restart")
+                (
+                    "If already running, restart manually (disconnects the bridge):",
+                    "restart",
+                )
             )
         if actions:
             show_service_actions(actions)
@@ -316,7 +323,8 @@ def confirm_runtime_ownership():
         return (
             input(
                 setup_color("Commission this checkout? Type YES to continue: ", "93")
-            ).strip() == "YES"
+            ).strip()
+            == "YES"
         )
     except (EOFError, KeyboardInterrupt):
         return False

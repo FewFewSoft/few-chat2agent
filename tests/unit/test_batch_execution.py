@@ -1,4 +1,5 @@
 """Persistent batch execution dates, without operational batch launches."""
+
 import tempfile
 import unittest
 from pathlib import Path
@@ -19,7 +20,9 @@ class BatchExecutionTests(unittest.TestCase):
             self.assertIsNone(first["finished_at"])
             with patch.object(batch_execution.time, "time", return_value=110):
                 batch_execution.finish(directory, first)
-            self.assertEqual(batch_execution.read_execution(directory)["finished_at"], 110)
+            self.assertEqual(
+                batch_execution.read_execution(directory)["finished_at"], 110
+            )
             with patch.object(batch_execution.time, "time", return_value=120):
                 second = batch_execution.begin(directory)
             self.assertEqual(batch_execution.read_execution(directory), second)

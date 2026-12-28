@@ -307,7 +307,12 @@ def remaining_percent(used):
 
 
 def format_quota_snapshot(
-    snapshot, now, *, include_timestamp=False, include_historical=False, include_freshness=True
+    snapshot,
+    now,
+    *,
+    include_timestamp=False,
+    include_historical=False,
+    include_freshness=True,
 ):
     """Format validated quota evidence without collecting or writing anything."""
     if snapshot is None or not snapshot[2]:
@@ -319,11 +324,15 @@ def format_quota_snapshot(
     heading = f"Usage snapshot: {format_duration(int(age))} ago"
     timestamp = (
         " · " + time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(stamp))
-        if include_timestamp else ""
+        if include_timestamp
+        else ""
     )
     freshness = (
-        " (expired)" if any(reset <= now for _, reset in windows.values())
-        else " (stale)" if age >= QUOTA_STALE_AFTER else ""
+        " (expired)"
+        if any(reset <= now for _, reset in windows.values())
+        else " (stale)"
+        if age >= QUOTA_STALE_AFTER
+        else ""
     )
     heading += (freshness if include_freshness else "") + timestamp
     if freshness and not include_historical:
@@ -335,7 +344,8 @@ def format_quota_snapshot(
         label = QUOTA_LABELS.get(minutes, f"Codex {minutes}-minute")
         reset_label = (
             f"resets in {format_duration(math.ceil(reset - now))}"
-            if reset > now else "reset elapsed"
+            if reset > now
+            else "reset elapsed"
         )
         remaining = remaining_percent(used)
         lines.append(f"{label}: {remaining}% remaining · {reset_label}")

@@ -176,11 +176,10 @@ def union_resources(groups):
 
 
 def validate_state(directory, state):
-    if (
-        not isinstance(state, dict)
-        or state.get("type") != "few-chat2agent.batch-state"
-    ):
-        raise ValueError("Unsupported batch state type; expected few-chat2agent.batch-state")
+    if not isinstance(state, dict) or state.get("type") != "few-chat2agent.batch-state":
+        raise ValueError(
+            "Unsupported batch state type; expected few-chat2agent.batch-state"
+        )
     version = state.get("version")
     if type(version) is not int or version != BATCH_FORMAT_VERSION:
         raise IncompatibleBatchVersion(

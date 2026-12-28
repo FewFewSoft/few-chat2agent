@@ -1,9 +1,9 @@
 """Presentation timestamps for the last actual execution of a batch."""
+
 import math
 import time
 
 from few_chat2agent.persistence.json_records import read_json, read_text, write_state
-
 
 FILENAME = "execution.json"
 
@@ -29,11 +29,7 @@ def read_execution(directory):
 
 
 def valid_timestamp(value):
-    return (
-        type(value) in (float, int)
-        and 0 <= value <= 1e12
-        and math.isfinite(value)
-    )
+    return type(value) in (float, int) and 0 <= value <= 1e12 and math.isfinite(value)
 
 
 def begin(directory):

@@ -1,4 +1,5 @@
 """Read-only projection and terminal monitor tests using fixtures only."""
+
 import base64
 import io
 import os
@@ -40,7 +41,9 @@ class MonitorTests(unittest.TestCase):
             rows = monitor.project_tasks(stored.values(), 105)
             self.assertEqual(rows[0].status, "failed")
             rendered = tui.lines(monitor.Snapshot(rows, (), ()), 105)
-            self.assertTrue(any("ChatGPT" in row.text and "✗" in row.text for row in rendered))
+            self.assertTrue(
+                any("ChatGPT" in row.text and "✗" in row.text for row in rendered)
+            )
         with tempfile.TemporaryDirectory() as root:
             fd = os.open(root, os.O_DIRECTORY)
             try:
@@ -48,7 +51,9 @@ class MonitorTests(unittest.TestCase):
                 self.assertEqual(registry_store.read_state(fd), stored)
             finally:
                 os.close(fd)
-        with patch.object(task_registry.time, "time", return_value=105 + task_registry.TTL):
+        with patch.object(
+            task_registry.time, "time", return_value=105 + task_registry.TTL
+        ):
             self.assertEqual(
                 monitor.project_tasks(stored.values(), 105 + task_registry.TTL),
                 (),
@@ -58,8 +63,14 @@ class MonitorTests(unittest.TestCase):
         tasks = [
             dict(mode="Manual", started=100, project="p", label="direct"),
             dict(
-                mode="Codex", started=100, project="p", label="batch child",
-                pid=42, identity=["fixture", "1"], supervised=True, batch_id="a" * 32,
+                mode="Codex",
+                started=100,
+                project="p",
+                label="batch child",
+                pid=42,
+                identity=["fixture", "1"],
+                supervised=True,
+                batch_id="a" * 32,
             ),
         ]
         with (
@@ -73,14 +84,41 @@ class MonitorTests(unittest.TestCase):
     def test_title_counts_registry_workers_without_counting_batches(self):
         tasks = {
             "direct": dict(mode="Manual", started=100, project="p", label="direct"),
-            "child1": dict(mode="Codex", started=100, project="p", label="child1",
-                           pid=42, identity=["fixture", "1"], supervised=True, batch_id="a" * 32),
-            "child2": dict(mode="Codex", started=100, project="p", label="child2",
-                           pid=43, identity=["fixture", "1"], supervised=True, batch_id="a" * 32),
-            "done": dict(mode="Manual", started=90, finished=99, project="p",
-                         label="done", outcome="succeeded", exit_code=0),
-            "stale": dict(mode="Manual", started=100 - task_registry.TTL,
-                          project="p", label="stale"),
+            "child1": dict(
+                mode="Codex",
+                started=100,
+                project="p",
+                label="child1",
+                pid=42,
+                identity=["fixture", "1"],
+                supervised=True,
+                batch_id="a" * 32,
+            ),
+            "child2": dict(
+                mode="Codex",
+                started=100,
+                project="p",
+                label="child2",
+                pid=43,
+                identity=["fixture", "1"],
+                supervised=True,
+                batch_id="a" * 32,
+            ),
+            "done": dict(
+                mode="Manual",
+                started=90,
+                finished=99,
+                project="p",
+                label="done",
+                outcome="succeeded",
+                exit_code=0,
+            ),
+            "stale": dict(
+                mode="Manual",
+                started=100 - task_registry.TTL,
+                project="p",
+                label="stale",
+            ),
         }
 
         @contextmanager
@@ -118,9 +156,16 @@ class MonitorTests(unittest.TestCase):
             patch.object(task_registry, "identity", return_value=["fixture", "1"]),
             patch.object(task_registry.time, "time", return_value=100),
         ):
-            self.assertEqual(task_registry.start(
-                "p", "batch child", pid=os.getpid(), supervised=True, batch_id=batch_id
-            ), token)
+            self.assertEqual(
+                task_registry.start(
+                    "p",
+                    "batch child",
+                    pid=os.getpid(),
+                    supervised=True,
+                    batch_id=batch_id,
+                ),
+                token,
+            )
             state.update(save.call_args.args[1])
             self.assertEqual(state[token]["batch_id"], batch_id)
             self.assertNotIn("scope", state[token])
@@ -164,7 +209,9 @@ class MonitorTests(unittest.TestCase):
                 result = monitor.project_batch(
                     report, projects="p", updated=100, supervisor_active=active
                 )
-                self.assertEqual((result.current, result.done, result.maximum), (1, 3, 5))
+                self.assertEqual(
+                    (result.current, result.done, result.maximum), (1, 3, 5)
+                )
                 self.assertIsNone(result.status)
         report["tasks"][3]["status"] = "warning"
         with_live_supervisor = monitor.project_batch(
@@ -203,7 +250,9 @@ class MonitorTests(unittest.TestCase):
                     self.subTest(locks=locks),
                     patch.object(monitor.batch, "state_root", return_value=Path(root)),
                     patch.object(monitor.batch, "load_batch", return_value=state),
-                    patch.object(monitor.batch_scheduler, "status_report", return_value=report),
+                    patch.object(
+                        monitor.batch_scheduler, "status_report", return_value=report
+                    ),
                     patch.object(monitor, "supervisor_identity", return_value=identity),
                     patch.object(monitor, "lock_identities", side_effect=locks),
                 ):
@@ -218,8 +267,11 @@ class MonitorTests(unittest.TestCase):
             directory.mkdir(mode=0o700)
             with (
                 patch.object(monitor.batch, "state_root", return_value=Path(root)),
-                patch.object(monitor.batch, "load_batch",
-                             side_effect=monitor.IncompatibleBatchVersion("old v1 state")),
+                patch.object(
+                    monitor.batch,
+                    "load_batch",
+                    side_effect=monitor.IncompatibleBatchVersion("old v1 state"),
+                ),
                 patch.object(monitor, "lock_identities", return_value=set()),
             ):
                 rows, errors = monitor.batch_views(100)
@@ -274,25 +326,34 @@ class MonitorTests(unittest.TestCase):
         with (
             patch.dict(os.environ, {"CODEX_HOME": "/fixture/codex"}),
             patch.object(task_registry, "registry_directory", read_only),
-            patch.object(monitor.quota_display, "read_quota_cache", return_value=cached) as read,
+            patch.object(
+                monitor.quota_display, "read_quota_cache", return_value=cached
+            ) as read,
             patch.object(monitor.quota_display, "quota_observations") as scan,
             patch.object(monitor.quota_display, "write_quota_cache") as write,
         ):
             quota = monitor.quota_view(now)
         rows = quota.rows
         self.assertEqual((quota.five_hour, quota.weekly), ("72", "38"))
-        read.assert_called_once_with(Path("/proc/self/fd/44/quota.json"), Path("/fixture/codex"), now)
+        read.assert_called_once_with(
+            Path("/proc/self/fd/44/quota.json"), Path("/fixture/codex"), now
+        )
         scan.assert_not_called()
         write.assert_not_called()
         original = monitor.quota_display.format_quota_snapshot(cached[:3], now)
         self.assertEqual(rows[1:], original[1:])
         self.assertEqual(rows[0], original[0])
         snap = monitor.Snapshot((), (), (), quota)
-        self.assertEqual(tui.title_summary(snap, now).text(), "--:--:-- 🤖0 🕒72% 📅38%")
+        self.assertEqual(
+            tui.title_summary(snap, now).text(), "--:--:-- 🤖0 🕒72% 📅38%"
+        )
         rendered = tui.lines(snap, now)
         heading = next(i for i, row in enumerate(rendered) if row.text == "CODEX USAGE")
         self.assertEqual(rendered[heading].tone, "heading")
-        self.assertEqual([row.text for row in rendered[heading+1:heading+1+len(rows)]], list(rows))
+        self.assertEqual(
+            [row.text for row in rendered[heading + 1 : heading + 1 + len(rows)]],
+            list(rows),
+        )
 
     def test_title_quota_windows_are_independent_and_keep_last_known_values(self):
         cases = (
@@ -308,14 +369,22 @@ class MonitorTests(unittest.TestCase):
                 with (
                     self.subTest(windows=windows, now=now),
                     patch.object(task_registry, "registry_directory") as registry,
-                    patch.object(monitor.quota_display, "read_quota_cache",
-                                 return_value=(1000, "fixture", windows, 1000)),
+                    patch.object(
+                        monitor.quota_display,
+                        "read_quota_cache",
+                        return_value=(1000, "fixture", windows, 1000),
+                    ),
                 ):
                     registry.return_value.__enter__.return_value = 44
                     quota = monitor.quota_view(now)
                     snap = monitor.Snapshot((), (), (), quota)
-                    self.assertEqual(tui.title_summary(snap, now).text(), "--:--:-- 🤖0" + suffix)
-                    self.assertEqual(tui.title_summary(snap, now).text(True), "🔔︎--:--:-- 🤖0" + suffix)
+                    self.assertEqual(
+                        tui.title_summary(snap, now).text(), "--:--:-- 🤖0" + suffix
+                    )
+                    self.assertEqual(
+                        tui.title_summary(snap, now).text(True),
+                        "🔔︎--:--:-- 🤖0" + suffix,
+                    )
 
     def test_quota_monitor_keeps_historical_but_broadcast_hides_percentages(self):
         formatter = monitor.quota_display.format_quota_snapshot
@@ -327,41 +396,65 @@ class MonitorTests(unittest.TestCase):
                 self.assertIn(status, rows[0])
                 self.assertNotIn("%", rows[0])
                 self.assertIn(tui.date_label(1000), rows[0])
-                historical = formatter(snapshot, now, include_timestamp=True, include_historical=True)
+                historical = formatter(
+                    snapshot, now, include_timestamp=True, include_historical=True
+                )
                 self.assertEqual(len(historical), 2)
                 self.assertIn(status, historical[0])
                 self.assertIn("last known", historical[0])
                 self.assertIn("80% remaining", historical[1])
-                self.assertIn("reset elapsed" if status == "expired" else "resets in", historical[1])
-                with patch.object(task_registry, "registry_directory") as registry, patch.object(
-                    monitor.quota_display, "read_quota_cache", return_value=(*snapshot, 1000)
+                self.assertIn(
+                    "reset elapsed" if status == "expired" else "resets in",
+                    historical[1],
+                )
+                with (
+                    patch.object(task_registry, "registry_directory") as registry,
+                    patch.object(
+                        monitor.quota_display,
+                        "read_quota_cache",
+                        return_value=(*snapshot, 1000),
+                    ),
                 ):
                     registry.return_value.__enter__.return_value = 44
                     compact = monitor.quota_view(now)
-                self.assertEqual(compact.rows[0], f"Usage snapshot: {tui.format_duration(now - 1000)} ago")
+                self.assertEqual(
+                    compact.rows[0],
+                    f"Usage snapshot: {tui.format_duration(now - 1000)} ago",
+                )
                 self.assertEqual(compact.rows[1:], historical[1:])
-        with patch.object(task_registry, "registry_directory", side_effect=FileNotFoundError):
+        with patch.object(
+            task_registry, "registry_directory", side_effect=FileNotFoundError
+        ):
             self.assertEqual(monitor.quota_view(1000), monitor.QuotaView())
-        self.assertNotIn("CODEX USAGE", [row.text for row in tui.lines(
-            monitor.Snapshot((), (), ()), 1000
-        )])
+        self.assertNotIn(
+            "CODEX USAGE",
+            [row.text for row in tui.lines(monitor.Snapshot((), (), ()), 1000)],
+        )
 
     def test_redraw_forces_snapshot_refresh_and_preserves_view(self):
         screen = Mock()
         screen.getmaxyx.return_value = (10, 100)
         screen.getch.side_effect = [
-            tui.curses.KEY_DOWN, ord("r"), ord("p"), ord("R"), ord("q")
+            tui.curses.KEY_DOWN,
+            ord("r"),
+            ord("p"),
+            ord("R"),
+            ord("q"),
         ]
         snap = monitor.Snapshot((), (), ())
         with (
             patch.object(tui.curses, "curs_set"),
             patch.object(monitor, "snapshot", return_value=snap) as snapshot,
-            patch.object(tui, "draw", side_effect=lambda *a, **k: (a[2], 5, k["horizontal"])) as draw,
+            patch.object(
+                tui, "draw", side_effect=lambda *a, **k: (a[2], 5, k["horizontal"])
+            ) as draw,
         ):
             self.assertEqual(tui.run(screen), 0)
         self.assertEqual(screen.clearok.call_args_list, [unittest.mock.call(True)] * 2)
         self.assertEqual(snapshot.call_count, 3)
-        self.assertEqual([call.args[2] for call in draw.call_args_list], [0, 1, 1, 0, 0])
+        self.assertEqual(
+            [call.args[2] for call in draw.call_args_list], [0, 1, 1, 0, 0]
+        )
         self.assertEqual(draw.call_args_list[-1].kwargs["prompt"], tui.refresh_prompt())
 
     def test_footer_background_spans_full_width_in_both_views(self):
@@ -370,19 +463,25 @@ class MonitorTests(unittest.TestCase):
                 with self.subTest(prompt=prompt is not None, width=width):
                     screen = Mock()
                     screen.getmaxyx.return_value = (24, width)
-                    body = [tui.Line("ACTIVE"), tui.Line(tui.RECENT_HEADING),
-                            tui.Line("history " * 20)]
+                    body = [
+                        tui.Line("ACTIVE"),
+                        tui.Line(tui.RECENT_HEADING),
+                        tui.Line("history " * 20),
+                    ]
                     tui.draw(screen, body, 0, prompt=prompt)
                     footer_rows = [
-                        call.args[0] for call in screen.addnstr.call_args_list
+                        call.args[0]
+                        for call in screen.addnstr.call_args_list
                         if call.args[4] == tui.curses.A_REVERSE
                     ]
                     self.assertTrue(footer_rows)
                     self.assertEqual(footer_rows[-1], 23)
                     self.assertEqual(
                         screen.chgat.call_args_list,
-                        [unittest.mock.call(row, 0, -1, tui.curses.A_REVERSE)
-                         for row in footer_rows],
+                        [
+                            unittest.mock.call(row, 0, -1, tui.curses.A_REVERSE)
+                            for row in footer_rows
+                        ],
                     )
 
     def test_footer_resize_between_draw_and_background_is_benign(self):
@@ -398,15 +497,18 @@ class MonitorTests(unittest.TestCase):
         screen.getch.return_value = ord("q")
         with (
             patch.object(tui.curses, "curs_set"),
-            patch.object(monitor, "snapshot", return_value=monitor.Snapshot((), (), ())) as snapshot,
+            patch.object(
+                monitor, "snapshot", return_value=monitor.Snapshot((), (), ())
+            ) as snapshot,
         ):
             self.assertEqual(tui.run(screen), 0)
         snapshot.assert_called_once()
-        self.assertTrue(any(
-            call.args[0] == 9 and "Q Quit" in call.args[2]
-            for call in screen.addnstr.call_args_list
-        ))
-
+        self.assertTrue(
+            any(
+                call.args[0] == 9 and "Q Quit" in call.args[2]
+                for call in screen.addnstr.call_args_list
+            )
+        )
 
     def test_unified_sections_and_confirmed_timestamp(self):
         batch_id = "a" * 32
@@ -417,14 +519,18 @@ class MonitorTests(unittest.TestCase):
             ),
             (
                 monitor.BatchView(batch_id, "active-batch", 3, 2, 5, None, 100),
-                monitor.BatchView(batch_id, "blocked-batch", 0, 3, 4, "blocked", 111, 111),
+                monitor.BatchView(
+                    batch_id, "blocked-batch", 0, 3, 4, "blocked", 111, 111
+                ),
                 monitor.BatchView(batch_id, "legacy-batch", 0, 3, 4, "unknown", 109),
             ),
             (),
             active_count=4,
         )
         rows = tui.lines(snap, 120)
-        separator = next(i for i, row in enumerate(rows) if row.text == "RECENT COMPLETIONS")
+        separator = next(
+            i for i, row in enumerate(rows) if row.text == "RECENT COMPLETIONS"
+        )
         active = "\n".join(row.text for row in rows[:separator])
         self.assertIn("ACTIVE", active)
         self.assertNotIn("ACTIVE  (", active)
@@ -450,7 +556,9 @@ class MonitorTests(unittest.TestCase):
         self.assertNotIn("ago", legacy.text)
         refreshed = tui.lines(snap, 121)
         self.assertEqual(refreshed[separator:], recent)
-        self.assertIn("Execution evidence unconfirmed", [row.text.strip() for row in recent])
+        self.assertIn(
+            "Execution evidence unconfirmed", [row.text.strip() for row in recent]
+        )
         clock = time.strftime("%H:%M:%S", time.localtime(111))
         self.assertEqual(tui.title_summary(snap, 120).text(), f"💻{clock} 🤖4")
         # A legacy batch can remain visible even after the 24-hour title window.
@@ -470,8 +578,10 @@ class MonitorTests(unittest.TestCase):
         self.assertIn(label, success.text)
         self.assertIn("✓  ⌛ 10s", success.text)
         self.assertIn("✗  ⌛ 9s", failed.text)
-        self.assertEqual(tui.cell_width(success.text.split("  ·  ")[0]),
-                         tui.cell_width(failed.text.split("  ·  ")[0]))
+        self.assertEqual(
+            tui.cell_width(success.text.split("  ·  ")[0]),
+            tui.cell_width(failed.text.split("  ·  ")[0]),
+        )
 
     def test_all_inventory_completion_rows_are_available(self):
         tasks = tuple(
@@ -492,14 +602,20 @@ class MonitorTests(unittest.TestCase):
     def test_history_viewport_keeps_quota_active_heading_and_footer_fixed(self):
         screen = Mock()
         screen.getmaxyx.return_value = (10, 80)
-        fixed = [tui.Line("CODEX USAGE"), tui.Line("ACTIVE"),
-                 tui.Line("  fixed worker"), tui.Line(tui.RECENT_HEADING)]
+        fixed = [
+            tui.Line("CODEX USAGE"),
+            tui.Line("ACTIVE"),
+            tui.Line("  fixed worker"),
+            tui.Line(tui.RECENT_HEADING),
+        ]
         recent = [tui.Line(f"history {i} " + "x" * 95 + "tail") for i in range(10)]
         body = fixed + recent
         result = tui.draw(screen, body, 0)
         self.assertEqual(result, (0, 4, 0))
         first = {call.args[0]: call.args[2] for call in screen.addnstr.call_args_list}
-        self.assertEqual(first[9], "←/→/↑/↓ Scroll | PgUp/PgDn Page | R Redraw | P Prompt | Q Quit")
+        self.assertEqual(
+            first[9], "←/→/↑/↓ Scroll | PgUp/PgDn Page | R Redraw | P Prompt | Q Quit"
+        )
         screen.reset_mock()
         result = tui.draw(screen, body, 3, horizontal=8)
         self.assertEqual(result, (3, 4, 8))
@@ -510,7 +626,9 @@ class MonitorTests(unittest.TestCase):
         screen.reset_mock()
         result = tui.draw(screen, body, 100, horizontal=100)
         self.assertEqual(result, (6, 4, tui.cell_width(recent[-1].text) - 79))
-        self.assertTrue(any(call.args[2].endswith("tail") for call in screen.addnstr.call_args_list))
+        self.assertTrue(
+            any(call.args[2].endswith("tail") for call in screen.addnstr.call_args_list)
+        )
         screen.getmaxyx.return_value = (30, 200)
         result = tui.draw(screen, body, 100, horizontal=100)
         self.assertEqual(result[0], 0)
@@ -537,14 +655,22 @@ class MonitorTests(unittest.TestCase):
         screen = Mock()
         screen.getmaxyx.return_value = (20, 80)
         screen.getch.side_effect = [
-            tui.curses.KEY_RIGHT, ord("p"), tui.curses.KEY_RIGHT,
-            ord("p"), tui.curses.KEY_LEFT, tui.curses.KEY_RIGHT, ord("r"), ord("q"),
+            tui.curses.KEY_RIGHT,
+            ord("p"),
+            tui.curses.KEY_RIGHT,
+            ord("p"),
+            tui.curses.KEY_LEFT,
+            tui.curses.KEY_RIGHT,
+            ord("r"),
+            ord("q"),
         ]
         snap = monitor.Snapshot((), (), ())
         with (
             patch.object(tui.curses, "curs_set"),
             patch.object(monitor, "snapshot", return_value=snap),
-            patch.object(tui, "draw", side_effect=lambda *a, **k: (a[2], 5, k["horizontal"])) as draw,
+            patch.object(
+                tui, "draw", side_effect=lambda *a, **k: (a[2], 5, k["horizontal"])
+            ) as draw,
         ):
             self.assertEqual(tui.run(screen), 0)
         self.assertEqual(
@@ -556,13 +682,19 @@ class MonitorTests(unittest.TestCase):
         screen = Mock()
         screen.getmaxyx.return_value = (10, 80)
         screen.getch.side_effect = [
-            tui.curses.KEY_DOWN, ord("p"), tui.curses.KEY_DOWN, ord("P"), ord("q")
+            tui.curses.KEY_DOWN,
+            ord("p"),
+            tui.curses.KEY_DOWN,
+            ord("P"),
+            ord("q"),
         ]
         snap = monitor.Snapshot((), (), ())
         with (
             patch.object(tui.curses, "curs_set"),
             patch.object(monitor, "snapshot", return_value=snap),
-            patch.object(tui, "draw", side_effect=lambda *a, **k: (a[2], 5, k["horizontal"])) as draw,
+            patch.object(
+                tui, "draw", side_effect=lambda *a, **k: (a[2], 5, k["horizontal"])
+            ) as draw,
         ):
             self.assertEqual(tui.run(screen), 0)
         calls = draw.call_args_list
@@ -576,9 +708,15 @@ class MonitorTests(unittest.TestCase):
         screen = Mock()
         screen.getmaxyx.return_value = (12, 80)
         prompt = tui.refresh_prompt()
-        self.assertIn("via the worker access tool, refresh the currently active opt-ins", prompt)
+        self.assertIn(
+            "via the worker access tool, refresh the currently active opt-ins", prompt
+        )
         styles = {"heading": 42, "success": 43, "error": 44}
-        for feedback, style in (("✅ Copied", 43), ("❌ Copy unavailable", 44), ("", 44)):
+        for feedback, style in (
+            ("✅ Copied", 43),
+            ("❌ Copy unavailable", 44),
+            ("", 44),
+        ):
             with self.subTest(feedback=feedback):
                 screen.reset_mock()
                 tui.draw(screen, [], 0, styles, prompt=prompt, copy_status=feedback)
@@ -617,8 +755,19 @@ class MonitorTests(unittest.TestCase):
         screen.getmaxyx.return_value = (10, 80)
         # A C outside prompt is ignored; raw focus loss/gain must not close it.
         screen.getch.side_effect = [
-            ord("c"), ord("p"), 27, ord("["), ord("O"), ord("c"),
-            27, ord("["), ord("I"), 27, -1, ord("c"), ord("q")
+            ord("c"),
+            ord("p"),
+            27,
+            ord("["),
+            ord("O"),
+            ord("c"),
+            27,
+            ord("["),
+            ord("I"),
+            27,
+            -1,
+            ord("c"),
+            ord("q"),
         ]
         title = Mock()
         title.enable_focus.return_value = True
@@ -628,13 +777,17 @@ class MonitorTests(unittest.TestCase):
             patch.object(tui.curses, "curs_set"),
             patch.object(tui.curses, "set_escdelay") as delay,
             patch.object(monitor, "snapshot", return_value=snap),
-            patch.object(tui, "draw", side_effect=lambda *a, **k: (a[2], 5, k["horizontal"])) as draw,
+            patch.object(
+                tui, "draw", side_effect=lambda *a, **k: (a[2], 5, k["horizontal"])
+            ) as draw,
         ):
             self.assertEqual(tui.run(screen, title), 0)
         delay.assert_called_once_with(100)
         title.copy_prompt.assert_called_once_with(tui.refresh_prompt())
         calls = [call.kwargs for call in draw.call_args_list]
-        self.assertTrue(all(call["prompt"] == tui.refresh_prompt() for call in calls[2:11]))
+        self.assertTrue(
+            all(call["prompt"] == tui.refresh_prompt() for call in calls[2:11])
+        )
         self.assertIsNone(calls[11]["prompt"])
         self.assertEqual(calls[6]["copy_status"], "✅ Copied")
         self.assertIn(unittest.mock.call(150), screen.timeout.call_args_list)
@@ -648,21 +801,34 @@ class MonitorTests(unittest.TestCase):
         with (
             patch.object(tui.curses, "curs_set"),
             patch.object(monitor, "snapshot", return_value=snap),
-            patch.object(tui, "draw", side_effect=lambda *a, **k: (a[2], 5, k["horizontal"])) as draw,
+            patch.object(
+                tui, "draw", side_effect=lambda *a, **k: (a[2], 5, k["horizontal"])
+            ) as draw,
         ):
             self.assertEqual(tui.run(screen), 0)
-        self.assertEqual(draw.call_args_list[2].kwargs["copy_status"], "❌ Copy unavailable")
+        self.assertEqual(
+            draw.call_args_list[2].kwargs["copy_status"], "❌ Copy unavailable"
+        )
         self.assertIsNone(draw.call_args_list[3].kwargs["prompt"])
 
     def test_copy_feedback_expires_and_restarts(self):
         screen = Mock()
         screen.getmaxyx.return_value = (10, 80)
         clock = [0.0]
-        events = iter([
-            (0, ord("p")), (0, ord("c")), (4, -1), (4, ord("c")),
-            (8, -1), (9, -1), (10, ord("c")), (11, 27),
-            (11, ord("p")), (11, ord("q")),
-        ])
+        events = iter(
+            [
+                (0, ord("p")),
+                (0, ord("c")),
+                (4, -1),
+                (4, ord("c")),
+                (8, -1),
+                (9, -1),
+                (10, ord("c")),
+                (11, 27),
+                (11, ord("p")),
+                (11, ord("q")),
+            ]
+        )
 
         def getch():
             clock[0], key = next(events)
@@ -677,14 +843,26 @@ class MonitorTests(unittest.TestCase):
             patch.object(tui.curses, "curs_set"),
             patch.object(tui.time, "monotonic", side_effect=lambda: clock[0]),
             patch.object(monitor, "snapshot", return_value=snap),
-            patch.object(tui, "draw", side_effect=lambda *a, **k: (a[2], 5, k["horizontal"])) as draw,
+            patch.object(
+                tui, "draw", side_effect=lambda *a, **k: (a[2], 5, k["horizontal"])
+            ) as draw,
         ):
             self.assertEqual(tui.run(screen, title), 0)
         self.assertEqual(title.copy_prompt.call_count, 3)
         self.assertEqual(
             [call.kwargs["copy_status"] for call in draw.call_args_list],
-            ["", "", "✅ Copied", "✅ Copied", "✅ Copied", "✅ Copied",
-             "", "✅ Copied", "", ""],
+            [
+                "",
+                "",
+                "✅ Copied",
+                "✅ Copied",
+                "✅ Copied",
+                "✅ Copied",
+                "",
+                "✅ Copied",
+                "",
+                "",
+            ],
         )
 
     def test_title_only_changes_when_needed_and_restores(self):
@@ -726,8 +904,6 @@ class MonitorTests(unittest.TestCase):
         snapshot.assert_called_once()
         title.update.assert_called_once_with("--:--:-- 🤖0")
 
-
-
     def test_notice_requires_confirmed_focus_loss_and_new_completion(self):
         notice = tui.FocusNotice()
 
@@ -743,7 +919,9 @@ class MonitorTests(unittest.TestCase):
         notice.observe(102)
         self.assertTrue(notice.pending)
         clock = time.strftime("%H:%M:%S", time.localtime(102))
-        self.assertEqual(tui.TitleSummary(2, 102).text(notice.pending), f"🔔︎{clock} 🤖2")
+        self.assertEqual(
+            tui.TitleSummary(2, 102).text(notice.pending), f"🔔︎{clock} 🤖2"
+        )
         self.assertEqual(tui.TitleSummary(2, 102).text(), f"💻{clock} 🤖2")
         focus("O", 103)
         notice.observe(None)
@@ -769,7 +947,6 @@ class MonitorTests(unittest.TestCase):
         self.assertFalse(notice.key(ord("O"), 103))
         self.assertIsNone(notice.away_since)
         self.assertFalse(notice.key(tui.curses.KEY_UP, 104))
-
 
     def test_focus_parser_supports_extended_terminfo_keys(self):
         notice = tui.FocusNotice()

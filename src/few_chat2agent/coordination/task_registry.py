@@ -185,9 +185,7 @@ def refresh_quota(codex_cwd):
     try:
         from few_chat2agent.integrations.codex.quota_display import quota_reminder
 
-        home = Path(
-            os.environ.get("CODEX_HOME") or Path.home() / ".codex"
-        ).expanduser()
+        home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex").expanduser()
         if codex_cwd is not None:
             home = codex_cwd / home
         home = home.absolute()
@@ -317,8 +315,11 @@ def end(
                 )
             else:
                 suffix = f" ({duration})"
-            if not uncertain and not cancelled and code == 0 and batch_result not in (
-                None, "SUCCEEDED"
+            if (
+                not uncertain
+                and not cancelled
+                and code == 0
+                and batch_result not in (None, "SUCCEEDED")
             ):
                 suffix += f" | outcome: {batch_result}"
             notify(

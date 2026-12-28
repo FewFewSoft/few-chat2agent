@@ -41,6 +41,7 @@ def lease_name(name):
         or name.startswith(("v2-cap-", "v2-slot-"))
     )
 
+
 def hold_leases(directory, mount, held):
     for name in os.listdir(directory):
         info = os.stat(name, dir_fd=directory, follow_symlinks=False)
@@ -57,7 +58,9 @@ def hold_leases(directory, mount, held):
             try:
                 fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError as error:
-                raise ValueError(f"Active data lease: {name}; stop all work before purge") from error
+                raise ValueError(
+                    f"Active data lease: {name}; stop all work before purge"
+                ) from error
 
 
 def empty_directory(directory, mount):
@@ -67,7 +70,8 @@ def empty_directory(directory, mount):
             with child_directory(directory, name, mount, info) as child:
                 empty_directory(child, mount)
                 if not os.path.samestat(
-                    os.fstat(child), os.stat(name, dir_fd=directory, follow_symlinks=False)
+                    os.fstat(child),
+                    os.stat(name, dir_fd=directory, follow_symlinks=False),
                 ):
                     raise ValueError(f"Purge directory changed: {name}")
                 os.rmdir(name, dir_fd=directory)
@@ -92,7 +96,9 @@ def prepared_purge(data):
         try:
             fcntl.flock(directory, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError as error:
-            raise ValueError("Data directory is in use; stop all work before purge") from error
+            raise ValueError(
+                "Data directory is in use; stop all work before purge"
+            ) from error
         hold_leases(directory, mount, held)
         if "SELFCARE" in os.listdir(directory):
             result = subprocess.run(

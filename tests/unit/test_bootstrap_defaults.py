@@ -55,8 +55,12 @@ class BootstrapDefaultsTests(unittest.TestCase):
             redirect_stderr(stream),
             patch.object(stream, "isatty", return_value=True),
             patch.object(setup_bootstrap.sys.stdin, "isatty", return_value=True),
-            patch.object(remote_control, "show_reminder", side_effect=lambda: print("BANNER")),
-            patch.object(setup_bootstrap, "service_state", side_effect=["inactive", "disabled"]),
+            patch.object(
+                remote_control, "show_reminder", side_effect=lambda: print("BANNER")
+            ),
+            patch.object(
+                setup_bootstrap, "service_state", side_effect=["inactive", "disabled"]
+            ),
         ):
             setup_bootstrap.setup_next_steps("--install-all")
         output = stream.getvalue()
@@ -66,7 +70,9 @@ class BootstrapDefaultsTests(unittest.TestCase):
             output.index("ACTION REQUIRED"),
             output.index("systemctl --user enable desktop-commander.service"),
         )
-        self.assertIn("systemctl --user start desktop-commander.service", output.splitlines()[-1])
+        self.assertIn(
+            "systemctl --user start desktop-commander.service", output.splitlines()[-1]
+        )
 
     def test_setup_actions_follow_confirmed_service_state(self):
         for active, enabled, start, restart, enable in (
@@ -85,7 +91,11 @@ class BootstrapDefaultsTests(unittest.TestCase):
             ):
                 setup_bootstrap.setup_next_steps("--install-service")
             output = stdout.getvalue()
-            for verb, expected in (("start", start), ("restart", restart), ("enable", enable)):
+            for verb, expected in (
+                ("start", start),
+                ("restart", restart),
+                ("enable", enable),
+            ):
                 self.assertEqual(
                     f"systemctl --user {verb} desktop-commander.service" in output,
                     expected,
@@ -141,7 +151,10 @@ class BootstrapDefaultsTests(unittest.TestCase):
                     text=True,
                     timeout=3,
                 )
-        for error in (OSError("unavailable"), setup_bootstrap.subprocess.TimeoutExpired("systemctl", 3)):
+        for error in (
+            OSError("unavailable"),
+            setup_bootstrap.subprocess.TimeoutExpired("systemctl", 3),
+        ):
             with patch.object(setup_bootstrap.subprocess, "run", side_effect=error):
                 self.assertIsNone(setup_bootstrap.service_state("is-active"))
 
@@ -429,7 +442,9 @@ class BootstrapDefaultsTests(unittest.TestCase):
                 redirect_stdout(io.StringIO()),
             ):
                 self.assertEqual(setup_bootstrap.main(mode), 0)
-                self.assertEqual(banner.call_count, int(mode in ("--install-hook", "--install-all")))
+                self.assertEqual(
+                    banner.call_count, int(mode in ("--install-hook", "--install-all"))
+                )
                 if mode in ("--install-service", "--install-all"):
                     configure.assert_called_once()
                     self.assertIn(

@@ -4,7 +4,7 @@ import os
 import runpy
 import tempfile
 import unittest
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest.mock import Mock, patch
 
@@ -82,7 +82,9 @@ class SelfcareTests(unittest.TestCase):
             r"^\x1b\[1;33m\[\d\d:\d\d:\d\d\] 🚧 SELFCARE START\n\n",
         )
         message = self.messages[1][1]
-        self.assertRegex(message, r"\[\d\d:\d\d:\d\d\] ✅ SELFCARE END \| duration: \d+s")
+        self.assertRegex(
+            message, r"\[\d\d:\d\d:\d\d\] ✅ SELFCARE END \| duration: \d+s"
+        )
         self.assertIn(
             "=== COPY THIS PROMPT INTO YOUR ACTIVE CONVERSATIONS ===", message
         )
@@ -196,9 +198,13 @@ class SelfcareTests(unittest.TestCase):
         self.begin()
         before = self.marker.read_bytes()
         self.assert_status("BLOCKED", 1)
-        with patch.dict(self.env, boot_id=lambda: "00000000-0000-0000-0000-000000000000"):
+        with patch.dict(
+            self.env, boot_id=lambda: "00000000-0000-0000-0000-000000000000"
+        ):
             self.assert_status("READY", 0)
-        with patch.dict(self.env, boot_id=Mock(side_effect=PermissionError(13, "Denied"))):
+        with patch.dict(
+            self.env, boot_id=Mock(side_effect=PermissionError(13, "Denied"))
+        ):
             self.assert_status("WARNING", 0)
         self.assertEqual(self.marker.read_bytes(), before)
         self.assertEqual(len(self.messages), 1)
@@ -208,13 +214,15 @@ class SelfcareTests(unittest.TestCase):
         self.assert_status("WARNING", 0)
         with self.assertRaises(ValueError):
             self.call(self.root, "check", self.owner)
-        with patch.dict(self.env, snapshot=Mock(side_effect=PermissionError(13, "Denied"))):
+        with patch.dict(
+            self.env, snapshot=Mock(side_effect=PermissionError(13, "Denied"))
+        ):
             self.assert_status("WARNING", 0)
         self.assertEqual(self.marker.read_bytes(), b"invalid")
         self.assertFalse(self.messages)
 
     def test_timed_notifications(self):
-        started = datetime(2026, 12, 26, 11, 34, 17, tzinfo=timezone.utc)
+        started = datetime(2026, 12, 26, 11, 34, 17, tzinfo=UTC)
         ended = started + timedelta(seconds=205)
         clock = Mock(wraps=datetime)
         with patch.dict(self.env, datetime=clock):

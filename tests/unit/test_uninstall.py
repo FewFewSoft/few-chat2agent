@@ -141,7 +141,9 @@ class UninstallTests(unittest.TestCase):
         binding.write_text("preserve")
         return checkout, data, outside, binding
 
-    def test_purge_requires_exact_confirmation_and_preserves_directory_and_binding(self):
+    def test_purge_requires_exact_confirmation_and_preserves_directory_and_binding(
+        self,
+    ):
         checkout, data, outside, binding = self.fixture_data()
         self.install()
         inode = data.stat().st_ino
@@ -197,10 +199,12 @@ class UninstallTests(unittest.TestCase):
         checkout, data, _, _ = self.fixture_data()
         marker = data / "SELFCARE"
         marker.write_text("fixture")
+
         def manager(command, **kwargs):
             if command[-1] == "status":
                 return SimpleNamespace(returncode=1)
             return self.systemctl(command, **kwargs)
+
         with (
             patch.object(setup, "bundle_root", return_value=checkout),
             patch("builtins.input", return_value="PURGE"),
@@ -309,12 +313,14 @@ class UninstallTests(unittest.TestCase):
 
     def test_own_state_changes_do_not_require_full_systemd_revalidation(self):
         self.install()
+
         def manager(command, **kwargs):
             result = self.systemctl(command, **kwargs)
             if command[2] == "disable":
                 self.overrides["NeedDaemonReload"] = "yes"
                 self.overrides["UnitFileState"] = "enabled"
             return result
+
         with patch.object(uninstall.subprocess, "run", side_effect=manager):
             self.assertEqual(uninstall.main(), 0)
         self.assertEqual(self.events, ["stop", "disable", "daemon-reload"])
@@ -322,11 +328,13 @@ class UninstallTests(unittest.TestCase):
 
     def test_unit_replacement_during_stop_is_refused(self):
         self.install()
+
         def manager(command, **kwargs):
             result = self.systemctl(command, **kwargs)
             if command[2] == "stop":
                 self.unit.write_text("changed unit")
             return result
+
         with patch.object(uninstall.subprocess, "run", side_effect=manager):
             with self.assertRaisesRegex(setup.SetupError, "Managed unit changed"):
                 uninstall.main()

@@ -1,4 +1,5 @@
 """Read-only, global presentation of the authoritative task and batch state."""
+
 import os
 import re
 import stat
@@ -56,7 +57,11 @@ class Snapshot:
 def quota_view(now):
     """Read the atomically published cache only; never collect or take a lock."""
     try:
-        home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex").expanduser().absolute()
+        home = (
+            Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
+            .expanduser()
+            .absolute()
+        )
         with task_registry.registry_directory(write=False) as directory:
             cached = quota_display.read_quota_cache(
                 Path(f"/proc/self/fd/{directory}/quota.json"), home, now
@@ -67,8 +72,12 @@ def quota_view(now):
                 quota_display.format_quota_snapshot(
                     cached[:3], now, include_historical=True, include_freshness=False
                 ),
-                quota_display.remaining_percent(windows[300][0]) if 300 in windows else None,
-                quota_display.remaining_percent(windows[10080][0]) if 10080 in windows else None,
+                quota_display.remaining_percent(windows[300][0])
+                if 300 in windows
+                else None,
+                quota_display.remaining_percent(windows[10080][0])
+                if 10080 in windows
+                else None,
             )
     except (OSError, ValueError, RuntimeError):
         pass
@@ -101,21 +110,30 @@ def project_tasks(tasks, now):
         status = task_status(task)["status"]
         if finished is not None:
             status = task.get("outcome") or (
-                "cancelled" if task.get("cancelled")
-                else "failed" if task["exit_code"] else "succeeded"
+                "cancelled"
+                if task.get("cancelled")
+                else "failed"
+                if task["exit_code"]
+                else "succeeded"
             )
         elif status == "waiting":
             status = "quota wait"
         views.append(
             TaskView(
-                task["project"], task["label"],
+                task["project"],
+                task["label"],
                 "ChatGPT" if task["mode"] == "Manual" else task["mode"],
-                task["started"], finished, status,
+                task["started"],
+                finished,
+                status,
             )
         )
-    return tuple(sorted(views, key=lambda row: (
-        row.finished is not None, -(row.finished or row.started)
-    )))
+    return tuple(
+        sorted(
+            views,
+            key=lambda row: (row.finished is not None, -(row.finished or row.started)),
+        )
+    )
 
 
 def lock_identities():
@@ -145,9 +163,9 @@ def supervisor_identity(directory):
     return os.major(info.st_dev), os.minor(info.st_dev), info.st_ino
 
 
-TERMINAL = frozenset({
-    "succeeded", "warning", "partial", "failed", "blocked", "aborted", "skipped"
-})
+TERMINAL = frozenset(
+    {"succeeded", "warning", "partial", "failed", "blocked", "aborted", "skipped"}
+)
 
 
 def project_batch(report, *, projects, updated, supervisor_active, finished=None):
@@ -157,12 +175,20 @@ def project_batch(report, *, projects, updated, supervisor_active, finished=None
     status = report["status"]
     # Only a verified inactive supervisor AND no running worker allows a
     # final status. An idle/pending batch can still be resumed.
-    stable = supervisor_active is False and not current and status not in (
-        "pending", "running"
+    stable = (
+        supervisor_active is False
+        and not current
+        and status not in ("pending", "running")
     )
     return BatchView(
-        report["batch_id"], projects, current, done, len(rows),
-        status if stable else None, updated, finished if stable else None,
+        report["batch_id"],
+        projects,
+        current,
+        done,
+        len(rows),
+        status if stable else None,
+        updated,
+        finished if stable else None,
     )
 
 
@@ -186,10 +212,14 @@ def batch_views(now):
             identity = supervisor_identity(directory)
             state = batch.load_batch(directory)
             report = batch_scheduler.status_report(directory, state)
-            projects = ", ".join(sorted({
-                clean(Path(task["project"]).name or "/", 80)
-                for task in state["manifest"]["tasks"]
-            }))
+            projects = ", ".join(
+                sorted(
+                    {
+                        clean(Path(task["project"]).name or "/", 80)
+                        for task in state["manifest"]["tasks"]
+                    }
+                )
+            )
             updated = directory.stat().st_mtime
             try:
                 execution = batch_execution.read_execution(directory)
@@ -197,7 +227,9 @@ def batch_views(now):
             except (OSError, ValueError):
                 finished = None
                 errors.append(f"Batch {entry.name[:12]}: execution date unavailable")
-            candidates.append((directory, identity, report, projects, updated, finished))
+            candidates.append(
+                (directory, identity, report, projects, updated, finished)
+            )
         except IncompatibleBatchVersion:
             continue
         except (OSError, ValueError, KeyError, TypeError):
@@ -220,17 +252,22 @@ def batch_views(now):
             else None
         )
         view = project_batch(
-            report, projects=projects, updated=updated, supervisor_active=active,
+            report,
+            projects=projects,
+            updated=updated,
+            supervisor_active=active,
             finished=finished,
         )
         if (
-            view.status is None or view.status == "unknown"
-            or now - (view.finished if view.finished is not None else updated) < task_registry.TTL
+            view.status is None
+            or view.status == "unknown"
+            or now - (view.finished if view.finished is not None else updated)
+            < task_registry.TTL
         ):
             views.append(view)
-    return tuple(sorted(views, key=lambda row: (
-        row.status is not None, -row.updated
-    ))), tuple(dict.fromkeys(errors))
+    return tuple(
+        sorted(views, key=lambda row: (row.status is not None, -row.updated))
+    ), tuple(dict.fromkeys(errors))
 
 
 def snapshot():

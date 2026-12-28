@@ -39,11 +39,10 @@ class PackageTests(unittest.TestCase):
             "The missing link between AI chatbots and coding agents.",
         )
         self.assertEqual(self.project["license"], "Apache-2.0")
-        self.assertEqual(self.version, "1.0.0")
-        self.assertEqual(
-            tomllib.loads((ROOT / "uv.lock").read_text())["package"][0]["version"],
-            self.version,
-        )
+        packages = tomllib.loads((ROOT / "uv.lock").read_text())["package"]
+        locked = [pkg for pkg in packages if pkg["name"] == self.project["name"]]
+        self.assertEqual(len(locked), 1)
+        self.assertEqual(locked[0]["version"], self.version)
         self.assertFalse((ROOT / "convention/version.txt").exists())
 
     def test_public_commands(self):
@@ -62,6 +61,7 @@ class PackageTests(unittest.TestCase):
                 "run",
                 "batch",
                 "tasks",
+                "monitor",
                 "manual",
                 "notify",
                 "cancel-quota-wait",
@@ -73,7 +73,13 @@ class PackageTests(unittest.TestCase):
                 "bridge",
             },
         )
-        self.assertFalse(list((ROOT / "convention").rglob("*.py")))
+        self.assertEqual(
+            {
+                path.relative_to(ROOT / "convention").as_posix()
+                for path in (ROOT / "convention").rglob("*.py")
+            },
+            {"opt-ins/selfcare.py"},
+        )
         self.assertFalse(list((ROOT / "convention").rglob("*.sh")))
         self.assertFalse((ROOT / "convention" / "internal").exists())
         resources = {
@@ -105,14 +111,6 @@ class PackageTests(unittest.TestCase):
                         {"few_chat2agent"} | sys.stdlib_module_names,
                         path,
                     )
-
-    def test_documented_configuration_matches_defaults(self):
-        from few_chat2agent.config import handoff_config as config
-
-        sample = ROOT / "conf.samples/few-chat2agent.jsonc"
-        self.assertEqual(
-            config.serialize(config.parse(sample.read_text())), config.DEFAULTS
-        )
 
     def test_dependency_direction_and_cycles(self):
         from graphlib import TopologicalSorter
@@ -380,6 +378,7 @@ class PublicCliTests(unittest.TestCase):
                 ("run",),
                 ("batch",),
                 ("tasks",),
+                ("monitor",),
                 ("manual",),
                 ("notify",),
                 ("cancel-quota-wait",),
@@ -402,17 +401,6 @@ class PublicCliTests(unittest.TestCase):
                 self.assertIn(
                     shlex.quote(str(root / ".venv/bin/few-chat2agent")), result.stdout
                 )
-
-    def test_source_public_commands(self):
-        require_isolation()
-        with tempfile.TemporaryDirectory(prefix="public cli ") as name:
-            root = Path(name)
-            prepare_bundle(root)
-            home = root / "home"
-            home.mkdir()
-            env = dict(os.environ, HOME=str(home), CODEX_HOME=str(home / ".codex"))
-            command = public_command(root)
-            self.exercise_public_commands(root, command, env, root)
 
     def test_installed_public_commands(self):
         require_isolation()

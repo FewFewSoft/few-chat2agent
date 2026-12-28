@@ -1,4 +1,5 @@
 """Read-only terminal monitor: no control, persistent state or background daemon."""
+
 import argparse
 import base64
 import curses
@@ -15,10 +16,11 @@ from few_chat2agent.orchestration import monitor
 from few_chat2agent.system.bundle import public_command
 from few_chat2agent.system.remote_control import refresh_prompt
 
-
 FOOTER = "R Redraw | P Prompt | Q Quit"
 RECENT_HEADING = "RECENT COMPLETIONS"
-PROMPT_FOOTER = "Up/Down Scroll | PgUp/PgDn Page | R Redraw | C Copy | Esc/P Monitor | Q Quit"
+PROMPT_FOOTER = (
+    "Up/Down Scroll | PgUp/PgDn Page | R Redraw | C Copy | Esc/P Monitor | Q Quit"
+)
 PROMPT_HEADING = "=== COPY THIS PROMPT INTO YOUR ACTIVE CONVERSATIONS ==="
 
 
@@ -100,14 +102,13 @@ def cell_window(text, start, width):
 def work_sections(snapshot):
     active = [
         (task.started, task) for task in snapshot.tasks if task.finished is None
-    ] + [
-        (row.updated, row) for row in snapshot.batches if row.status is None
-    ]
+    ] + [(row.updated, row) for row in snapshot.batches if row.status is None]
     recent = [
         (task.finished, task) for task in snapshot.tasks if task.finished is not None
     ] + [
         (row.finished if row.finished is not None else row.updated, row)
-        for row in snapshot.batches if row.status is not None
+        for row in snapshot.batches
+        if row.status is not None
     ]
 
     return active, recent
@@ -122,7 +123,8 @@ class TitleSummary:
     def text(self, pending=False):
         clock = (
             time.strftime("%H:%M:%S", time.localtime(self.last))
-            if self.last is not None else "--:--:--"
+            if self.last is not None
+            else "--:--:--"
         )
         marker = "🔔︎" if pending else "💻" if self.last is not None else ""
         active = self.active if self.active is not None else "?"
@@ -251,15 +253,19 @@ def lines(snapshot, now):
         rows.append(Line("  No active work", "muted"))
     for _, item in sorted(active, key=lambda pair: pair[0], reverse=True):
         if isinstance(item, monitor.BatchView):
-            rows.append(Line(f"  ◆ Batch    {item.projects}  ·  {item.id[:12]}", "active"))
+            rows.append(
+                Line(f"  ◆ Batch    {item.projects}  ·  {item.id[:12]}", "active")
+            )
             rows.append(Line(f"    {progress(item)}", "active"))
         else:
             duration = format_duration(max(0, int(now - item.started)))
             status = f"  {item.status.upper()}" if item.status != "running" else ""
-            rows.append(Line(
-                f"  {kind_icon(item)} {item.mode:<8} {item.project}  ·  {duration}{status}",
-                tone(item.status),
-            ))
+            rows.append(
+                Line(
+                    f"  {kind_icon(item)} {item.mode:<8} {item.project}  ·  {duration}{status}",
+                    tone(item.status),
+                )
+            )
             if item.label:
                 rows.append(Line(f"    {task_label(item)}", "muted"))
 
@@ -275,20 +281,35 @@ def completion_lines(recent):
     for _, item in sorted(recent, key=lambda pair: pair[0], reverse=True):
         if isinstance(item, monitor.BatchView):
             status = item.status or "unknown"
-            entries.append((
-                date_label(item.finished), "◆ Batch", status.upper(),
-                f"[{item.current}/{item.done}/{item.maximum}]", item.projects,
-                tone(status), status == "unknown",
-            ))
+            entries.append(
+                (
+                    date_label(item.finished),
+                    "◆ Batch",
+                    status.upper(),
+                    f"[{item.current}/{item.done}/{item.maximum}]",
+                    item.projects,
+                    tone(status),
+                    status == "unknown",
+                )
+            )
         else:
             assert item.finished is not None
             duration = format_duration(max(0, int(item.finished - item.started)))
-            status = {"succeeded": "✓", "failed": "✗"}.get(item.status, item.status.upper())
+            status = {"succeeded": "✓", "failed": "✗"}.get(
+                item.status, item.status.upper()
+            )
             label = f"  ·  {item.label}" if item.label else ""
-            entries.append((
-                date_label(item.finished), f"{kind_icon(item)} {item.mode}", status,
-                f"⌛ {duration}", item.project + label, tone(item.status), False,
-            ))
+            entries.append(
+                (
+                    date_label(item.finished),
+                    f"{kind_icon(item)} {item.mode}",
+                    status,
+                    f"⌛ {duration}",
+                    item.project + label,
+                    tone(item.status),
+                    False,
+                )
+            )
     widths = [
         max(cell_width(entry[1]) for entry in entries),
         max(cell_width(entry[2]) for entry in entries),
@@ -325,13 +346,16 @@ def palette():
             background = -1
         except curses.error:
             background = curses.COLOR_BLACK
-        for index, (name, color) in enumerate((
-            ("heading", curses.COLOR_CYAN),
-            ("active", curses.COLOR_CYAN),
-            ("success", curses.COLOR_GREEN),
-            ("warning", curses.COLOR_YELLOW),
-            ("error", curses.COLOR_RED),
-        ), 1):
+        for index, (name, color) in enumerate(
+            (
+                ("heading", curses.COLOR_CYAN),
+                ("active", curses.COLOR_CYAN),
+                ("success", curses.COLOR_GREEN),
+                ("warning", curses.COLOR_YELLOW),
+                ("error", curses.COLOR_RED),
+            ),
+            1,
+        ):
             curses.init_pair(index, color, background)
             styles[name] |= curses.color_pair(index)
     except curses.error:
@@ -340,7 +364,9 @@ def palette():
 
 
 def monitor_footer(horizontal, vertical):
-    axes = "/".join(axis for axis, enabled in (("←/→", horizontal), ("↑/↓", vertical)) if enabled)
+    axes = "/".join(
+        axis for axis, enabled in (("←/→", horizontal), ("↑/↓", vertical)) if enabled
+    )
     parts = []
     if axes:
         parts.append(f"{axes} Scroll")
@@ -350,7 +376,9 @@ def monitor_footer(horizontal, vertical):
     return " | ".join(parts)
 
 
-def draw(screen, body, offset, styles=None, *, prompt=None, copy_status="", horizontal=0):
+def draw(
+    screen, body, offset, styles=None, *, prompt=None, copy_status="", horizontal=0
+):
     styles = styles or {}
     height, width = screen.getmaxyx()
     screen.erase()
@@ -379,8 +407,10 @@ def draw(screen, body, offset, styles=None, *, prompt=None, copy_status="", hori
             (index for index, line in enumerate(body) if line.text == RECENT_HEADING),
             len(body) - 1,
         )
-        fixed, body = body[:separator + 1], body[separator + 1:]
-        max_horizontal = max(0, max((cell_width(line.text) for line in body), default=0) - width)
+        fixed, body = body[: separator + 1], body[separator + 1 :]
+        max_horizontal = max(
+            0, max((cell_width(line.text) for line in body), default=0) - width
+        )
         horizontal = min(max(0, horizontal), max_horizontal)
         footer = textwrap.wrap(
             monitor_footer(max_horizontal > 0, False), width, break_long_words=False
@@ -399,7 +429,7 @@ def draw(screen, body, offset, styles=None, *, prompt=None, copy_status="", hori
         # There is no history viewport: keep as much fixed information as fits
         # and request a resize instead of silently scrolling the active section.
         footer = textwrap.wrap(f"Resize | {FOOTER}", width, break_long_words=False)
-        fixed = fixed[:max(0, height - len(headings) - len(footer))]
+        fixed = fixed[: max(0, height - len(headings) - len(footer))]
         page = 0
     if page:
         offset = min(max(0, offset), max(0, len(body) - page))
@@ -407,8 +437,12 @@ def draw(screen, body, offset, styles=None, *, prompt=None, copy_status="", hori
         put(screen, index, heading, width, heading_style)
     for index, line in enumerate(fixed, len(headings)):
         put(screen, index, line.text, width, styles.get(line.tone, 0))
-    for index, line in enumerate(body[offset:offset + page], len(headings) + len(fixed)):
-        text = cell_window(line.text, horizontal, width) if prompt is None else line.text
+    for index, line in enumerate(
+        body[offset : offset + page], len(headings) + len(fixed)
+    ):
+        text = (
+            cell_window(line.text, horizontal, width) if prompt is None else line.text
+        )
         put(screen, index, text, width, styles.get(line.tone, 0))
     for index, line in enumerate(footer, height - len(footer)):
         put(screen, index, line, width, curses.A_REVERSE)
@@ -467,7 +501,12 @@ def run(screen, title=None):
                 title.update(summary.text(notice is not None and notice.pending))
             next_refresh = now + 1
         offset, page, horizontal = draw(
-            screen, body, offset, styles, prompt=prompt, copy_status=copy_status,
+            screen,
+            body,
+            offset,
+            styles,
+            prompt=prompt,
+            copy_status=copy_status,
             horizontal=horizontal,
         )
         key = screen.getch()
@@ -479,7 +518,7 @@ def run(screen, title=None):
             consumed = notice.key(key, time.time())
             screen.timeout(150 if notice.prefix and prompt is not None else 1000)
             if consumed:
-                if summary is not None:
+                if summary is not None and title is not None:
                     title.update(summary.text(notice.pending))
                 continue
             escaped = previous == "\x1b"
@@ -502,7 +541,8 @@ def run(screen, title=None):
             offset, other_offset = other_offset, offset
         elif prompt is not None and key in (ord("c"), ord("C")):
             copy_status = (
-                "✅ Copied" if title is not None and title.copy_prompt(prompt)
+                "✅ Copied"
+                if title is not None and title.copy_prompt(prompt)
                 else "❌ Copy unavailable"
             )
             copy_deadline = time.monotonic() + 5.0

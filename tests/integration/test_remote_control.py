@@ -1025,7 +1025,8 @@ if module == 'few_chat2agent.system.agent_ancestry' or 'remote-control' in argv:
             + (
                 "--user is-active desktop-commander.service\n"
                 "--user is-enabled desktop-commander.service\n"
-            ) * 2,
+            )
+            * 2,
         )
         unit.write_text("old installed unit\n")
         self.assertEqual(self.run_cli("setup", "--install-service").returncode, 0)
@@ -1038,7 +1039,8 @@ if module == 'few_chat2agent.system.agent_ancestry' or 'remote-control' in argv:
             + (
                 "--user is-active desktop-commander.service\n"
                 "--user is-enabled desktop-commander.service\n"
-            ) * 2
+            )
+            * 2
             + "--user daemon-reload\n"
             + "--user is-active desktop-commander.service\n"
             + "--user is-enabled desktop-commander.service\n",

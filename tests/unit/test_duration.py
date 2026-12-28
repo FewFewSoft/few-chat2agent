@@ -5,8 +5,6 @@ import unittest
 from contextlib import redirect_stderr
 from unittest.mock import patch
 
-from isolated_tests import require_isolation
-
 from few_chat2agent.cli import batch as batch_cli
 from few_chat2agent.coordination import project_lock
 from few_chat2agent.notifications.duration import format_duration
@@ -14,9 +12,6 @@ from few_chat2agent.orchestration.batch import batch
 
 
 class DurationTests(unittest.TestCase):
-    def setUp(self):
-        require_isolation()
-
     def test_formats_whole_seconds_without_zero_units(self):
         for seconds, expected in (
             (0, "0s"),
@@ -45,10 +40,12 @@ class DurationTests(unittest.TestCase):
         stderr = io.StringIO()
         with (
             patch.object(project_lock, "ADMISSION_TIMEOUT", 208),
-            patch.object(batch, "read_text", return_value="{}"),
-            patch.object(batch, "parse_manifest", return_value={}),
+            patch.object(batch_cli.runtime_context, "bind", return_value=None),
             patch.object(
-                batch, "execute_batch", side_effect=project_lock.AdmissionTimeout()
+                batch_cli, "public_command", return_value=["fixture", "batch"]
+            ),
+            patch.object(
+                batch, "run_manifest", side_effect=project_lock.AdmissionTimeout()
             ),
             redirect_stderr(stderr),
         ):

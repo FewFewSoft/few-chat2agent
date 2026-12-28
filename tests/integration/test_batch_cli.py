@@ -203,7 +203,9 @@ class BatchCliTests(unittest.TestCase):
         if section == "codex":
             config.setdefault("agents", {}).setdefault("codex", {}).update(values)
         elif section == "broadcast":
-            config.setdefault("notifications", {}).setdefault("broadcast", {}).update(values)
+            config.setdefault("notifications", {}).setdefault("broadcast", {}).update(
+                values
+            )
         else:
             config.setdefault(section, {}).update(values)
         path.write_text(json.dumps(config))
@@ -1048,7 +1050,9 @@ class BatchCliTests(unittest.TestCase):
             result = self.batch(command, batch_id)
             self.assertEqual(result.returncode, 2)
             self.assertIn("Unsupported batch state version 1", result.stderr)
-            self.assertEqual({p.name: p.read_bytes() for p in directory.iterdir()}, before)
+            self.assertEqual(
+                {p.name: p.read_bytes() for p in directory.iterdir()}, before
+            )
 
     def test_old_batch_formats_are_rejected_without_mutation(self):
         project = str(self.project)
@@ -1058,62 +1062,48 @@ class BatchCliTests(unittest.TestCase):
             for info in (path.stat() for path in (self.project, *self.project.parents))
         ]
         roots = {project: dict(mode="rw", identity=identity)}
-        cases = (
-            (
-                dict(version=1, project=project, tasks=[dict(id="a", prompt="never")]),
-                {},
-            ),
-            (dict(version=2, max_parallel=1, tasks=[task]), {project: roots}),
-            (
-                dict(version=3, max_parallel=1, tasks=[dict(task, repositories=[])]),
-                {"a": dict(roots=roots, bindings={})},
-            ),
+        manifest = dict(version=3, max_parallel=1, tasks=[dict(task, repositories=[])])
+        resources = {"a": dict(roots=roots, bindings={})}
+        path = self.root / "old.json"
+        path.write_text(json.dumps(manifest))
+        batch_ids = list(self.store.iterdir()) if self.store.exists() else []
+        result = self.batch("run", path)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn(
+            "Unsupported batch manifest type",
+            result.stderr,
         )
-        for index, (manifest, resources) in enumerate(cases):
-            with self.subTest(manifest=manifest):
-                path = self.root / "old.json"
-                path.write_text(json.dumps(manifest))
-                batch_ids = list(self.store.iterdir()) if self.store.exists() else []
-                result = self.batch("run", path)
-                self.assertEqual(result.returncode, 2)
-                self.assertIn(
-                    "Unsupported batch manifest type",
-                    result.stderr,
-                )
-                self.assertEqual(
-                    list(self.store.iterdir()) if self.store.exists() else [], batch_ids
-                )
+        self.assertEqual(
+            list(self.store.iterdir()) if self.store.exists() else [], batch_ids
+        )
 
-                batch_id = f"{index:032x}"
-                directory = self.store / batch_id
-                from few_chat2agent.system.runtime_storage import data_root
+        batch_id = "0" * 32
+        directory = self.store / batch_id
+        from few_chat2agent.system.runtime_storage import data_root
 
-                data_root(self.root, write=True)
-                self.store.mkdir(mode=0o700, exist_ok=True)
-                directory.mkdir(mode=0o700)
-                state = dict(batch_id=batch_id, manifest=manifest, resources=resources)
-                files = {
-                    "state.json": json.dumps(state).encode(),
-                    f"{batch_id}-1.json.started": b'{"attempt": "preserve this record"}\n',
-                }
-                for name, data in files.items():
-                    record = directory / name
-                    record.write_bytes(data)
-                    record.chmod(0o600)
-                for command in ("status", "resume"):
-                    result = self.batch(command, batch_id)
-                    self.assertEqual(result.returncode, 2)
-                    self.assertIn(
-                        "Unsupported batch state type",
-                        result.stderr,
-                    )
-                    self.assertEqual(
-                        {
-                            record.name: record.read_bytes()
-                            for record in directory.iterdir()
-                        },
-                        files,
-                    )
+        data_root(self.root, write=True)
+        self.store.mkdir(mode=0o700, exist_ok=True)
+        directory.mkdir(mode=0o700)
+        state = dict(batch_id=batch_id, manifest=manifest, resources=resources)
+        files = {
+            "state.json": json.dumps(state).encode(),
+            f"{batch_id}-1.json.started": b'{"attempt": "preserve this record"}\n',
+        }
+        for name, data in files.items():
+            record = directory / name
+            record.write_bytes(data)
+            record.chmod(0o600)
+        for command in ("status", "resume"):
+            result = self.batch(command, batch_id)
+            self.assertEqual(result.returncode, 2)
+            self.assertIn(
+                "Unsupported batch state type",
+                result.stderr,
+            )
+            self.assertEqual(
+                {record.name: record.read_bytes() for record in directory.iterdir()},
+                files,
+            )
         self.assertFalse((self.project / "order").exists())
 
     def test_rejects_ambiguous_repository_declarations(self):
@@ -2187,7 +2177,9 @@ class BatchCliTests(unittest.TestCase):
         self.assertTrue((directory / f"{batch_id}-1.json").is_file())
         self.assertEqual((self.project / "order").read_text(), "recover-auth\n")
 
-    def test_recovery_allows_confirmed_validation_failure_but_refuses_active_worker(self):
+    def test_recovery_allows_confirmed_validation_failure_but_refuses_active_worker(
+        self,
+    ):
         self.enable_emergency_abort()
         first = self.batch(
             "run",

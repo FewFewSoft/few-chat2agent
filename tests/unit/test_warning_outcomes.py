@@ -56,7 +56,9 @@ class WarningTests(unittest.TestCase):
                 "load",
                 lambda: SimpleNamespace(
                     notifications=task_registry_cli.handoff_config.NotificationSettings(
-                        broadcast=task_registry_cli.handoff_config.BroadcastSettings(show_quota=False)
+                        broadcast=task_registry_cli.handoff_config.BroadcastSettings(
+                            show_quota=False
+                        )
                     )
                 ),
             ),
@@ -172,7 +174,9 @@ class WarningTests(unittest.TestCase):
                     patch.object(terminal, "write_terminals") as write,
                 ):
                     output = io.StringIO()
-                    terminal.deliver("fixture", phase, 0, output, bell=bell, broadcast=True)
+                    terminal.deliver(
+                        "fixture", phase, 0, output, bell=bell, broadcast=True
+                    )
                     self.assertIn("fixture", output.getvalue())
                     payload = write.call_args.args[0]
                     self.assertIn(b"fixture", payload)
@@ -218,7 +222,10 @@ class WarningTests(unittest.TestCase):
             )
             settings = task_registry_cli.handoff_config.Settings(
                 notifications=task_registry_cli.handoff_config.NotificationSettings(
-                    bell=mode, broadcast=task_registry_cli.handoff_config.BroadcastSettings(show_quota=False)
+                    bell=mode,
+                    broadcast=task_registry_cli.handoff_config.BroadcastSettings(
+                        show_quota=False
+                    ),
                 )
             )
             with patch.object(
@@ -238,7 +245,9 @@ class WarningTests(unittest.TestCase):
                 with (
                     self.subTest(mode=mode, code=code),
                     patch.object(batch_scheduler, "schedule", return_value=code) as run,
-                    patch.object(batch.batch_execution, "begin", return_value={}) as begin,
+                    patch.object(
+                        batch.batch_execution, "begin", return_value={}
+                    ) as begin,
                     patch.object(batch.batch_execution, "finish") as finish,
                     patch.object(batch, "ring_completion") as ring,
                     patch.object(
@@ -280,8 +289,12 @@ class WarningTests(unittest.TestCase):
         ):
             with self.subTest(show_quota=show_quota, mode=mode, uncertain=uncertain):
                 self.state[TOKEN] = dict(
-                    mode=mode, started=100, project="fixture", label="work",
-                    pid=42, identity=["fixture", "1"],
+                    mode=mode,
+                    started=100,
+                    project="fixture",
+                    label="work",
+                    pid=42,
+                    identity=["fixture", "1"],
                 )
                 task_registry.refresh_quota.reset_mock()
                 with (
@@ -289,7 +302,11 @@ class WarningTests(unittest.TestCase):
                     patch.object(task_registry, "stale", return_value=False),
                 ):
                     task_registry.end(
-                        TOKEN, 0, notify=notify, show_quota=show_quota, uncertain=uncertain
+                        TOKEN,
+                        0,
+                        notify=notify,
+                        show_quota=show_quota,
+                        uncertain=uncertain,
                     )
                 collected = mode == "Codex" and not uncertain
                 self.assertEqual(task_registry.refresh_quota.call_count, int(collected))
@@ -422,29 +439,51 @@ class WarningTests(unittest.TestCase):
         ):
             with (
                 self.subTest(statuses=statuses),
-                patch.object(batch_scheduler, "rows_for",
-                             return_value=[dict(status=s) for s in statuses]),
-                patch.object(batch_scheduler.emergency_abort,
-                             "batch_abort_requested", return_value=False),
+                patch.object(
+                    batch_scheduler,
+                    "rows_for",
+                    return_value=[dict(status=s) for s in statuses],
+                ),
+                patch.object(
+                    batch_scheduler.emergency_abort,
+                    "batch_abort_requested",
+                    return_value=False,
+                ),
             ):
-                report = batch_scheduler.status_report(Path("/fixture"), {"batch_id": "fixture"})
+                report = batch_scheduler.status_report(
+                    Path("/fixture"), {"batch_id": "fixture"}
+                )
                 self.assertEqual((report["version"], report["status"]), (2, expected))
-        state = {"manifest": {"tasks": [dict(id="task", project="/fixture", depends_on=[])]}}
+        state = {
+            "manifest": {"tasks": [dict(id="task", project="/fixture", depends_on=[])]}
+        }
         attempt = Mock(attempt_id="fixture")
         attempt.session.return_value = None
         for outcome, result, expected, code in (
             ("finished", RunResult("codex", 0, process_exit=0), "failed", 1),
-            ("finished", RunResult("codex", 0, process_exit=0, capture_failed=True), "failed", 1),
+            (
+                "finished",
+                RunResult("codex", 0, process_exit=0, capture_failed=True),
+                "failed",
+                1,
+            ),
             ("unknown", None, "unknown", 76),
             ("unknown", RunResult("unknown", 76, stage="quiescence"), "unknown", 76),
         ):
             with self.subTest(outcome=outcome, result=result):
                 attempt.status.return_value = (outcome, result)
-                row = batch_scheduler.task_row(Path("/fixture"), state, 0, attempt=attempt)
+                row = batch_scheduler.task_row(
+                    Path("/fixture"), state, 0, attempt=attempt
+                )
                 self.assertEqual(row["status"], expected)
-                self.assertEqual(row["functional_outcome"], "FAILED" if expected=="failed" else None)
+                self.assertEqual(
+                    row["functional_outcome"],
+                    "FAILED" if expected == "failed" else None,
+                )
                 self.assertEqual(batch_scheduler.refusal([row]), code)
-                self.assertEqual(batch_scheduler.admission_stopped(row), expected=="unknown")
+                self.assertEqual(
+                    batch_scheduler.admission_stopped(row), expected == "unknown"
+                )
 
     def test_receipt_requires_confirmed_session_and_warning_cannot_retry(self):
         result = RunResult("codex", 0, process_exit=0, functional=WARNING)
@@ -665,7 +704,9 @@ class StatusDisplayTests(unittest.TestCase):
         for manual in (False, True):
             with (
                 self.subTest(manual=manual),
-                patch.object(task_registry_cli, "public_command", return_value=["fixture"]),
+                patch.object(
+                    task_registry_cli, "public_command", return_value=["fixture"]
+                ),
                 patch.object(task_registry_cli, "status", return_value=([], 14)),
                 redirect_stdout(io.StringIO()) as output,
             ):

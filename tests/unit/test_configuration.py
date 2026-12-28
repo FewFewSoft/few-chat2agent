@@ -51,15 +51,21 @@ class ConfigurationTests(unittest.TestCase):
         self.assertFalse(config.Settings().notifications.broadcast.enabled)
         for value in (False, True):
             settings = config.validate(
-                {"type": "few-chat2agent.config", "version": 2,
-                 "notifications": {"broadcast": {"enabled": value}}}
+                {
+                    "type": "few-chat2agent.config",
+                    "version": 2,
+                    "notifications": {"broadcast": {"enabled": value}},
+                }
             )
             self.assertIs(settings.notifications.broadcast.enabled, value)
         for value in (0, "false", None):
             with self.assertRaises(ValueError):
                 config.validate(
-                    {"type": "few-chat2agent.config", "version": 2,
-                     "notifications": {"broadcast": {"enabled": value}}}
+                    {
+                        "type": "few-chat2agent.config",
+                        "version": 2,
+                        "notifications": {"broadcast": {"enabled": value}},
+                    }
                 )
 
     def test_broadcast_options_are_separate_from_bell_and_capture(self):
@@ -70,7 +76,9 @@ class ConfigurationTests(unittest.TestCase):
             "notifications": {
                 "bell": "all",
                 "broadcast": {
-                    "enabled": False, "show_full_prompt": False, "show_quota": False,
+                    "enabled": False,
+                    "show_full_prompt": False,
+                    "show_quota": False,
                 },
             },
         }
@@ -82,9 +90,12 @@ class ConfigurationTests(unittest.TestCase):
         self.assertFalse(settings.notifications.broadcast.show_full_prompt)
         self.assertFalse(settings.notifications.broadcast.show_quota)
         for old in (
-            {"broadcast": False}, {"capture_metadata": False},
-            {"limit_reminder": False}, {"monitor": {}},
-            {"broadcast": {"bell": "all"}}, {"broadcast": {"show_quota": 1}},
+            {"broadcast": False},
+            {"capture_metadata": False},
+            {"limit_reminder": False},
+            {"monitor": {}},
+            {"broadcast": {"bell": "all"}},
+            {"broadcast": {"show_quota": 1}},
         ):
             with self.subTest(old=old), self.assertRaises(ValueError):
                 config.validate(dict(raw, notifications=old))
@@ -107,8 +118,12 @@ class ConfigurationTests(unittest.TestCase):
         directory = Path("/fixture/batch")
         project = "/fixture/project"
         task = dict(
-            id="a", project=project, prompt="work", depends_on=[],
-            repositories_ro=[], repositories_rw=[],
+            id="a",
+            project=project,
+            prompt="work",
+            depends_on=[],
+            repositories_ro=[],
+            repositories_rw=[],
         )
         state = dict(
             type="few-chat2agent.batch-state",
@@ -116,7 +131,9 @@ class ConfigurationTests(unittest.TestCase):
             batch_id=directory.name,
             manifest=dict(
                 type="few-chat2agent.batch-manifest",
-                version=2, max_parallel=1, tasks=[task],
+                version=2,
+                max_parallel=1,
+                tasks=[task],
             ),
             settings=config.serialize(config.Settings()),
             resources={
@@ -129,7 +146,10 @@ class ConfigurationTests(unittest.TestCase):
             },
             recovery=dict(
                 type="few-chat2agent.batch-recovery-settings",
-                version=1, host_cap=8, capture_metadata=True, model_explicit=[],
+                version=1,
+                host_cap=8,
+                capture_metadata=True,
+                model_explicit=[],
             ),
         )
         with self.assertRaisesRegex(ValueError, "Unsupported batch manifest version 1"):
