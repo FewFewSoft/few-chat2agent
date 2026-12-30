@@ -14,50 +14,116 @@ Maintain few-chat2agent directly or through isolated delegation.
 - Do not launch a coding agent against the active checkout or track direct work with the orchestrator, even under INLINE_NOTIFICATIONS. Delegated work is allowed only on a separate development copy.
 - Never commit, push, publish, stop or restart services or perform destructive actions without separate explicit authorization. Follow FOUNDATION Git policy.
 
+## Maintenance modes
+
+- Inline maintenance isolates operations through quiescence of the active checkout.
+- Repository copy maintenance isolates operations through a separate development copy.
+- Integration into the active checkout requires separate approval and Inline maintenance.
+
+## Inline exception — convention-only maintenance
+
+- Explicitly approved direct chatbot edits limited to Markdown files under
+  convention/ may proceed without global quiescence, a SELFCARE marker or
+  maintenance broadcasts. This exception excludes executable scripts,
+  runtime code, configuration and operational data.
+- Preserve unrelated edits, verify instructions and references, and respect
+  frozen prompts of existing missions. Refresh affected conversation guidance
+  before applying changed rules. Normal scope and Git authorization rules apply.
+
+## Isolated testing
+
+- In either mode, explicitly authorized tests satisfying
+  [development-testing.md](../../specs/development-testing.md) may run without
+  global quiescence, a maintenance marker or broadcasts, including while
+  unrelated missions are active. This exception applies to testing only,
+  not runtime edits or integration.
+- Verify source and environment are free of conflicting edits and cannot affect
+  operational data, native agent profiles, credentials, services or coordination
+  state. Use the declared unit test command and required standalone private
+  namespace launcher for integration tests. Defer tests whose isolation cannot
+  be verified. Preserve normal test authorization and reporting rules.
+
 # Procedure
 
-## Step 1 — Plan and approve
+## Inline maintenance
+
+Apply this procedure outside the convention-only and isolated testing exceptions.
+
+### Step 1 — Plan and approve
 
 - Propose checkout, mode, changes, checks and constraints. The normal GO or `!go` approves that scope under FOUNDATION. Do not require a second confirmation. Reapprove scope changes.
 - Complete any approved delegation before opening direct maintenance. See [Delegated maintenance](#delegated-maintenance).
 
-## Step 2 — Verify quiescence
+### Step 2 — Verify quiescence
 
 - Verify the canonical checkout before checking quiescence. Review interrupted work and any supervisors or reservations outside the local registry.
 - A fresh or purged runtime without task or reservation directories is idle only when no other coordination evidence is present. Allow ordinary model catalog, unlaunched manifest storage and the verified maintenance marker; do not treat a partially missing or unsafe registry as idle.
 - From that root, run `FEW_CHAT2AGENT_CONVERSATION=<id> python3 -I -B convention/opt-ins/selfcare.py begin` in a dedicated opening call. Substitute the conversation's random 32-character lowercase hex ID. Reuse this prefix and ID for every action.
 - `begin` checks tasks and locks and performs steps 3–4. On uncertain state or failure, stop and report. Never edit or broadcast on a blocked opening.
 
-## Step 3 — Acquire the maintenance marker
+### Step 3 — Acquire the maintenance marker
 
 - `begin` creates `data/SELFCARE` exclusively, rechecks quiescence and rolls back only its own marker if that check fails.
 
-## Step 4 — Broadcast maintenance start
+### Step 4 — Broadcast maintenance start
 
 - Expect exactly one worker-terminal broadcast at opening (amber cat). The opening call must return after the start broadcast and before any maintenance edits or validation.
 - Keep the marker in place across calls. Do not repeat the opening broadcast.
 
-## Step 5 — Perform maintenance
+### Step 5 — Perform maintenance
 
 - Run `check` before edits or resumption to verify ownership and quiescence. Work only within scope. Preserve live state, reservations, configuration, permissions and lease directory identity.
 
-## Step 6 — Validate changes
+### Step 6 — Validate changes
 
 - Review changes and run approved checks in the prepared environment. Resolve in-scope issues. Report results, skips, blockers and terminal delivery failures. Finish all edits and verification before closure.
 
-## Step 7 — Release the maintenance marker
+### Step 7 — Release the maintenance marker
 
 - In a separate closing tool call run `end` only after successful validation. It checks ownership, quiescence and marker identity before removal.
 
-## Step 8 — Broadcast maintenance completion
+### Step 8 — Broadcast maintenance completion
 
 - After verified marker release, `end` sends one green completion with the refresh prompt. This is the final broadcast for the global operation, not a notification for individual actions.
 
-## Failure and recovery
+### Failure and recovery
 
 - If an open operation ends unsuccessfully, run `fail` once to send one red concluding broadcast instead of the green one. Retain the marker after edits. Use `fail --no-edits` only before edits to release it. Report marker state. Never retry a broadcast blindly.
 - Only the owner may resume interrupted approved work after `check`. For an unavailable owner or concluded failure, obtain explicit recovery approval and verify inactivity. Resolve retained markers with the owner under FOUNDATION. Start separately approved recovery as a new operation with both broadcasts.
 - If the helper itself is under maintenance, preserve a verified working copy of its logic for recovery against the same checkout.
+
+## Repository copy maintenance
+
+### Step 1 — Plan and approve
+
+- Identify the approved copy, scope and checks. Follow normal authorization rules.
+
+### Step 2 — Verify copy isolation
+
+- Verify canonical paths and a separate copy outside the active checkout, without
+  shared writable links or conflicting edits. Do not use operational data,
+  configuration, credentials or installed environments.
+- No global quiescence, SELFCARE marker or maintenance broadcasts are required.
+
+### Step 3 — Prepare the development environment
+
+- Use separate configuration, data and development environments. Prepare
+  dependencies only when authorized. Do not reinstall the operational CLI or
+  alter shared services or user-level runtime configuration.
+
+### Step 4 — Perform maintenance
+
+- Work within approved scope. Do not interfere with active tasks, locks or
+  runtime state, or track direct work through the active orchestrator.
+  Delegation remains subject to the delegated maintenance rules.
+
+### Step 5 — Validate changes
+
+- Follow isolated testing requirements and review changes.
+
+### Step 6 — Report results
+
+- Report changes, checks, skips and blockers. Integration requires separate approval.
 
 # Reference
 
@@ -115,6 +181,17 @@ Use this opt-in template; omit sections that are not useful.
 # Reference (0..1)
 ## <Topic> (1..n)
 ```
+
+For multiple distinct procedures, replace the simple step headings under
+`# Procedure` with the following structure:
+
+```markdown
+# Procedure (0..1)
+## <Procedure name> (1..n)
+### Step <n> — <Action> (1..n)
+```
+
+Use either structure, not both within the same procedure section.
 
 Cardinalities are descriptive: `1` required, `0..1` optional and unique,
 `0..n` optional and repeatable, `1..n` one or more within an included parent

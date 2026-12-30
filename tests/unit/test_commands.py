@@ -467,7 +467,7 @@ class CommandsDocumentationTests(unittest.TestCase):
         opt_in = (FOUNDATION.parent / "opt-ins/SELFCARE.md").read_text()
         procedure = opt_in.split("# Procedure\n", 1)[1].split("# Reference\n", 1)[0]
         self.assertEqual(
-            re.findall(r"^## (.+)$", procedure, re.MULTILINE),
+            re.findall(r"^### (.+)$", procedure.split("## Repository copy maintenance", 1)[0], re.MULTILINE),
             [
                 "Step 1 — Plan and approve",
                 "Step 2 — Verify quiescence",
@@ -480,6 +480,23 @@ class CommandsDocumentationTests(unittest.TestCase):
                 "Failure and recovery",
             ],
         )
+        self.assertEqual(
+            re.findall(r"^## (.+)$", procedure, re.MULTILINE),
+            ["Inline maintenance", "Repository copy maintenance"],
+        )
+        copy_procedure = procedure.split("## Repository copy maintenance", 1)[1]
+        self.assertEqual(
+            re.findall(r"^### (.+)$", copy_procedure, re.MULTILINE),
+            [
+                "Step 1 — Plan and approve",
+                "Step 2 — Verify copy isolation",
+                "Step 3 — Prepare the development environment",
+                "Step 4 — Perform maintenance",
+                "Step 5 — Validate changes",
+                "Step 6 — Report results",
+            ],
+        )
+        self.assertIn("### Step <n> — <Action> (1..n)", opt_in)
         rules = " ".join(procedure.split())
         for rule in (
             "rechecks quiescence",

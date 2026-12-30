@@ -4,6 +4,7 @@ import base64
 import io
 import os
 import tempfile
+import textwrap
 import time
 import unittest
 from contextlib import contextmanager
@@ -725,10 +726,18 @@ class MonitorTests(unittest.TestCase):
                 self.assertEqual(rendered[0], tui.PROMPT_HEADING)
                 self.assertEqual(calls[0].args[4], 42)
                 self.assertEqual(rendered[1], "")
-                self.assertEqual(" ".join(rendered[2:-3]), prompt)
+                self.assertEqual(rendered[2:-3], textwrap.wrap(prompt, 79))
                 self.assertEqual(rendered[-3:-1], ["", feedback])
                 self.assertEqual(calls[-2].args[4], style)
                 self.assertIn("P Monitor", rendered[-1])
+
+    def test_prompt_banner_wraps_long_repository_path(self):
+        screen = Mock()
+        screen.getmaxyx.return_value = (20, 80)
+        prompt = 'Read "/home/user/' + "long-repository-" * 8 + 'copy/convention/FOUNDATION.md"'
+        tui.draw(screen, [], 0, prompt=prompt)
+        rendered = [call.args[2] for call in screen.addnstr.call_args_list]
+        self.assertEqual(rendered[2:-3], textwrap.wrap(prompt, 79))
 
     def test_prompt_banner_wraps_at_narrow_width(self):
         screen = Mock()
