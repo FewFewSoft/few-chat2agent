@@ -92,10 +92,25 @@ See the official [native Codex rules reference](https://learn.chatgpt.com/docs/a
   pending proposal. Approval is bound to the proposal and cannot be reused. For
   a BATCH plan, `!go` executes up to the next relevant decision; the contextual
   `!go unattended` executes the maximum feasible subset without human intervention,
-  deferring unresolved decisions and their transitive dependents. Both preserve
-  permissions, validation gates, dependency and failure semantics, and require
-  fresh approval for changed scope. Neither mode persists beyond the approved
-  plan. See the [batch contract](runtime-batch-execution.md).
+  deferring unresolved decisions and their transitive dependents. `!gogo` is its
+  strict contextual alias; a valid explicit `!go unattended` approval displays
+  `Did you know? You can also use !gogo.` The alias and automatic approval omit
+  the tip. Both execution choices preserve permissions, validation gates,
+  dependency and failure semantics, and require fresh proposal approval for
+  material changes. Neither execution choice persists beyond the approved plan.
+  See the [batch contract](runtime-batch-execution.md).
+- `!gogol on` grants standing conversational approval of concrete work proposals
+  for the human's requested work, including revised proposals. `!gogol off`
+  restores manual approval; off is the default. The mode is conversation-only,
+  grants no additional access and does not itself launch or cancel work.
+  Use automatic approval without another GO or separate scope confirmation for
+  decisions within the requested work and effective permissions. For batches,
+  select unattended execution. Present and consume each proposal once, report
+  automatic approval and display the mode in help and status. Preserve explicit
+  user decisions, read-only commands (including `!plan`), project and safety
+  restrictions, mandatory human decisions or information, and any separate
+  authorizations required by applicable rules. Never infer unrelated work or
+  permission to bypass those requirements.
 - `!abort` directly authorizes cancellation via the Task Manager. Selection is
   necessary only if multiple targets match. Canonical project, conversation key
   used at launch and full ID must match. For a multiproject batch, declare all

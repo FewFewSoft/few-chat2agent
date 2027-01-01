@@ -23,10 +23,11 @@ rules. The batch uses the coding agent’s existing authentication.
 
 ## Step 2 — Choose the execution mode and approve
 
-- At the end of each plan, offer both choices: `!go` (advance to the next relevant human decision point) and `!go unattended` (execute the maximum feasible work without human intervention). Wait for the human's choice.
+- At the end of each plan, offer both choices: `!go` (advance to the next relevant human decision point) and `!go unattended` or its alias `!gogo` (execute the maximum feasible work without human intervention). Wait for the human's choice unless FOUNDATION's `!gogol` mode permits automatic approval. An explicit `!plan` remains read-only in either mode.
 - `!go` or conversational GO approves the tasks before the next relevant decision point. If there is no such point, approve all feasible tasks.
 - With BATCH active, `!go unattended` extends the native approval command for the pending batch plan only. Approve the maximum feasible subset, excluding tasks requiring unresolved human decisions or permissions and all direct and transitive dependents; continue independent admissible tasks.
-- Both choices follow FOUNDATION's unique pending proposal and approval consumption rules. The mode applies only to the approved plan, never becomes a session default, and grants no additional permissions. Do not switch modes or expand scope without fresh approval.
+- Both choices follow FOUNDATION's unique pending proposal and approval consumption rules. The selected execution mode applies only to the approved plan, never becomes a session default, and grants no additional permissions. When FOUNDATION's `!gogol` mode permits automatic approval, use the unattended choice for that plan. Do not switch modes or expand scope without a fresh proposal and approval under FOUNDATION; never expand effective permissions.
+- After a valid explicit `!go unattended` approval, display `Did you know? You can also use !gogo.` Do not display the tip for `!gogo` or automatic approval.
 
 ## Step 3 — Launch and report
 
@@ -51,11 +52,15 @@ state unresolved dependency assumptions. Order tasks by dependency and present
 the two execution choices described in the procedure. `!plan` never launches tasks
 or performs implementation.
 
+## !gogo
+
+- Strict alias of `!go unattended`, available only while BATCH is active. Apply the same approval, scope, deferral and consumption rules without additional execution logic. Omit the discovery tip.
+
 # Reference
 
 ## Prepare a manifest
 
-- Propose the batch and obtain explicit approval before launch. Check unique IDs, valid dependencies and acyclicity before approval.
+- Propose the batch and obtain approval under FOUNDATION before launch (explicit human approval or authorized `!gogol` automatic approval). Check unique IDs, valid dependencies and acyclicity before approval.
 - Verify `few-chat2agent manual status` succeeds. Resolve the same commissioned runtime root as the CLI: `${FEW_CHAT2AGENT_RUNTIME_ROOT}` when explicitly set, otherwise `${FEW_CHAT2AGENT_CHECKOUT}`. Use `umask 077` and `mktemp` under that root’s `data/manifests/`. Reject unsafe or ambiguous roots; do not fall back. Create missing data and manifests directories with mode 0700. Verify both are real directories owned by the launching UID with mode 0700 or stop.
 - Retain generated manifests and prompts privately (0600) for review. Use absolute project and existing prompt paths there. Leave permanent manifests in place. Relative paths resolve from the manifest directory.
 - Set `type` to `few-chat2agent.batch-manifest` and `version` to 2. Use a nonempty task list. Each task needs an existing project, unique `id` and exactly one self-contained `prompt` or UTF-8 `prompt_file` (preferred for long instructions). Prompts freeze at launch. Dependencies do not continue sessions.
@@ -77,7 +82,7 @@ or performs implementation.
 
 ## Run and inspect
 
-After explicit approval, use the public CLI from the verified bundle as
+After approval under FOUNDATION, use the public CLI from the verified bundle as
 described in `convention/FOUNDATION.md`:
 
 ```bash

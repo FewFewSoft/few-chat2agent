@@ -142,6 +142,7 @@ These instructions do not define API roles or native skills.
 | `!todo` | List work and checks still needed. |
 | `!cleanup` | Inspect residual work artifacts and propose an explicitly approved cleanup. |
 | `!go` | Approve the pending proposal and execute its approved scope, as with conversational GO. |
+| `!gogol on\|off` | Enable or disable automatic approval within an agreed scope. |
 | `!abort` | Cancel a task or batch in the current conversation and authorized projects. |
 
 ## !go
@@ -153,6 +154,16 @@ These instructions do not define API roles or native skills.
 - If the proposal is missing, ambiguous, superseded, already acted on, or materially changed, explain what is needed and take no action.
 - Consume approval for the specific proposal so a repeated GO or button click cannot launch it twice.
 - For a proposal governed by an active opt-in, apply its authorized execution and deferral rules. Preserve the approved scope and report actual outcomes. Do not allow a contextual workflow to weaken this approval gate.
+- The only automatic proposal approval exception is the native `!gogol` mode below; all other approval requirements remain in force.
+
+## !gogol
+
+- `!gogol on` enables automatic proposal approval; `!gogol off` restores manual approval. Off is the default. Keep the mode in conversation context only. A toggle does not itself launch or cancel work or grant project access.
+- On enabling, reply `Gogol mode enabled. Human supervision is now optional. Good luck.` On disabling, reply `Gogol mode disabled. Reason has prevailed.`
+- While enabled, treat the human's mode selection as standing conversational GO for concrete work proposals, including revised proposals, in response to their actionable requests. Automatically approve and consume each eligible proposal. Present it before execution; do not require another human GO or a separate scope confirmation for decisions within the requested work and effective permissions. For batches, use the unattended choice defined by BATCH.
+- Resolve ordinary decisions autonomously and continue requested work without intermediate approval. Respect explicit human decisions and exclusions; never infer execution intent from brainstorming, read-only commands or requests unrelated to the work. Ask only when required information, permission or a mandatory human decision is missing; defer affected work, not independent admissible work.
+- Preserve all launch gates, opt-in and project restrictions, isolation, higher-priority instructions and effective access permissions. Keep separate authorizations (including SELFCARE maintenance and integration, commits, pushes, publication, destructive actions and failure recovery) and mandatory human decisions or validations where required by applicable rules. Automatic approval never substitutes for any of these. Never approve an ambiguous, stale or already consumed proposal, or start work solely because the mode is enabled.
+- Keep explicit approval commands unchanged. Read-only commands remain read-only, including contextual planning commands. Report when automatic approval is used and show the mode in `!help` and `!status`.
 
 ## !status [short|full]
 

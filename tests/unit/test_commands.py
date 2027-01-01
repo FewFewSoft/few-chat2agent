@@ -13,6 +13,7 @@ COMMANDS = {
     "test",
     "todo",
     "go",
+    "gogol",
     "abort",
     "cleanup",
 }
@@ -287,6 +288,38 @@ class CommandsDocumentationTests(unittest.TestCase):
         ):
             with self.subTest(rule=rule):
                 self.assertIn(rule, procedure)
+
+    def test_gogo_is_a_strict_batch_alias_with_discovery_tip(self):
+        foundation = FOUNDATION.read_text()
+        batch = BATCH.read_text()
+        alias = batch.split("## !gogo\n", 1)[1].split("# Reference", 1)[0]
+        self.assertNotRegex(foundation, r"`!gogo(?:`|\s)")
+        self.assertIn("Strict alias of `!go unattended`", alias)
+        self.assertIn("only while BATCH is active", alias)
+        self.assertIn("Omit the discovery tip", alias)
+        self.assertIn("Did you know? You can also use !gogo.", batch)
+        self.assertIn("Do not display the tip for `!gogo` or automatic approval", batch)
+
+    def test_gogol_is_standing_approval_without_permission_expansion(self):
+        foundation = FOUNDATION.read_text()
+        rules = foundation.split("## !gogol\n", 1)[1].split("\n## ", 1)[0]
+        for rule in (
+            "Off is the default",
+            "conversation context only",
+            "standing conversational GO",
+            "including revised proposals",
+            "do not require another human GO or a separate scope confirmation",
+            "requested work and effective permissions",
+            "Preserve all launch gates",
+            "Keep separate authorizations",
+            "Read-only commands remain read-only",
+            "already consumed proposal",
+        ):
+            with self.subTest(rule=rule):
+                self.assertIn(rule, rules)
+        batch = BATCH.read_text()
+        self.assertIn("use the unattended choice for that plan", batch)
+        self.assertIn("An explicit `!plan` remains read-only in either mode", batch)
 
     def test_mockup_opt_in_is_referenced_and_requires_validation(self):
         prompt = FOUNDATION
