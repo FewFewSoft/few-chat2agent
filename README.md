@@ -8,7 +8,7 @@ The missing link between AI chatbots and coding agents.
   <img src="assets/references/elfew-agent-supervisor.png" alt="Elfew coordinating AI chatbots and coding agents" width="480">
 </p>
 
-Supported setup: ChatGPT + Codex CLI + Linux.
+Supported setup: ChatGPT + Codex CLI + Linux. The local control plane is engine-neutral; Codex is the currently supported execution engine.
 
 Discuss your project with ChatGPT, then let it orchestrate Codex through
 [Remote Desktop Commander](https://github.com/wonderwhy-er/DesktopCommanderMCP).
@@ -17,7 +17,8 @@ Discuss your project with ChatGPT, then let it orchestrate Codex through
 
 - Chatbot-driven coding agent orchestration.
 - Interactive task monitoring and optional asynchronous notifications.
-- Persistent worker setup.
+- Local SQLite-backed orchestration over a private Unix socket.
+- Two independent persistent user services: the control plane and Desktop Commander.
 - Optional collaboration workflows.
 
 ## Architecture
@@ -66,9 +67,9 @@ Use a dedicated, unprivileged worker account on a host, virtual machine or conta
 | npm | Required | 11.20.0 |
 | [Codex CLI](https://learn.chatgpt.com/docs/codex/cli) | Installed and authenticated | N/A |
 | [Remote Desktop Commander](https://desktopcommander.app/help/getting-started/what-is-desktop-commander) | Installed using nvm and authenticated | N/A |
-| systemd user manager | Required for persistent mode only | 257.13 |
+| systemd user manager | Required for persistent setup | 257.13 |
 
-Debian 13 (trixie) is the reference Linux distribution. Other distributions may work but have not been validated. Tested versions are not strict version pins.
+Debian 13 (trixie) is the reference Linux distribution. The listed versions reflect prior worker qualification, not a new end-to-end qualification of the control plane. Tested versions are not strict version pins.
 
 ChatGPT requires the [Remote Desktop Commander plugin](https://chatgpt.com/plugins/remote-desktop-commander).
 
@@ -87,9 +88,9 @@ If your tasks require network access, consider enabling `network_access` under `
 
 1. Clone this repository.
 2. Run `uv tool install --python /usr/bin/python3 --editable .` to install the tool.
-3. Run `few-chat2agent setup`. Follow the instructions and enable the background service.
-4. Reconnect to the worker via SSH.
-. Copy the instructions displayed in the login banner into ChatGPT.
+3. Optionally inspect the plan with `few-chat2agent setup --dry-run`.
+4. Run `few-chat2agent setup` from your terminal. Confirm first-time commissioning; setup installs the reminder and enables and starts both user services. Already active services are not implicitly restarted.
+5. Reconnect via SSH and copy the login banner instructions into ChatGPT.
 
 Use your distribution's system Python 3 with `pidfd` support: some alternative builds lack the functions required for safe task cancellation.
 
@@ -101,7 +102,7 @@ with Codex.
 Run `few-chat2agent monitor` in your SSH terminal to see active tasks,
 recent completions, and available Codex quota information.
 
-**This is the recommended way to monitor asynchronously tasks.**
+**This is the recommended way to monitor asynchronous tasks.**
 
 ![Task monitor showing Codex quotas, active work, and recent completions](assets/monitor.png)
 
@@ -115,7 +116,7 @@ Explicitly selecting a model helps avoid unexpected changes in quota consumption
 
 **Ask your preferred AI chatbot for guidance on which model might be best for your workflow.**
 
-The SSH login banner notifies you when new OpenAI models become available in Codex or existing models are removed.
+The SSH login banner displays the selected engine’s available model catalog and both service states. While a service is starting or stopping, it suggests `journalctl --user -u UNIT -f` (Ctrl+C stops following logs).
 
 ## Third-party services
 
@@ -133,14 +134,14 @@ Wait for worker activities to finish. From your human terminal, run:
 few-chat2agent uninstall
 ```
 
-After successful removal of the managed reminder and service, remove the Python tool separately:
+After successful removal of the managed reminder and both user services (stop, disable, remove), remove the Python tool separately:
 
 ```bash
 uv tool uninstall few-chat2agent
 ```
 
-Stopping the service disconnects Remote Desktop Commander.
-Uninstall preserves the checkout, configuration, local npm installation, credentials, backups and coordination data. Resolve any reported ambiguity or refusal before retrying.
+Stopping Desktop Commander disconnects remote access.
+Uninstall preserves the checkout, configuration, local npm installation, credentials, SQLite database, backups, history and coordination data. Resolve any reported ambiguity or refusal before retrying.
 
 ## License
 

@@ -6,16 +6,21 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from unittest.mock import patch
 
-from few_chat2agent import cli
-from few_chat2agent.cli import batch, monitor, run, task_registry_cli, tasks
-from few_chat2agent.integrations.codex import model_catalog
-from few_chat2agent.integrations.desktop_commander import bridge
-from few_chat2agent.system import banner, check_requirements, setup_bootstrap, uninstall
+from few_chat2agent import dispatch as cli
+from few_chat2agent.bridges.desktop_commander import bridge
+from few_chat2agent.bridges.desktop_commander import env as desktop_env
+from few_chat2agent.client import banner
+from few_chat2agent.client.cli import batch, monitor, run, task_registry_cli, tasks
+from few_chat2agent.deployment import requirements as check_requirements
+from few_chat2agent.deployment import setup as setup_bootstrap
+from few_chat2agent.deployment import uninstall
+from few_chat2agent.worker.engines.codex import env as codex_env
+from few_chat2agent.worker.engines.codex import model_catalog
 
 
 class CliHelpTests(unittest.TestCase):
     def setUp(self):
-        for module in (cli, batch, monitor, run, task_registry_cli, tasks):
+        for module in (cli.bundle, batch, monitor, run, task_registry_cli, tasks):
             self.enterContext(
                 patch.object(
                     module, "public_command", side_effect=lambda *a: ["fixture", *a]
@@ -23,8 +28,8 @@ class CliHelpTests(unittest.TestCase):
             )
         self.enterContext(patch.object(cli.runtime_context, "bind", return_value=None))
         for module, name in (
-            (cli, "load_codex_toolchain"),
-            (cli, "load_desktop_toolchain"),
+            (codex_env, "load_toolchain"),
+            (desktop_env, "load_toolchain"),
             (setup_bootstrap, "main"),
             (uninstall, "main"),
             (banner, "main"),
@@ -32,17 +37,11 @@ class CliHelpTests(unittest.TestCase):
             (model_catalog, "main"),
             (check_requirements, "main"),
             (monitor.curses, "wrapper"),
-            (run.run_codex, "run_direct"),
-            (batch.batch, "run_manifest"),
-            (batch.batch, "status"),
-            (batch.batch, "resume_batch"),
-            (tasks, "task_action"),
-            (tasks, "batch_action"),
-            (task_registry_cli, "start"),
-            (task_registry_cli, "end"),
-            (task_registry_cli, "status"),
-            (task_registry_cli, "quota_wait"),
-            (task_registry_cli, "cancel_all_quota_waits"),
+            (batch.Client, "action"),
+            (batch.Client, "read"),
+            (batch.Client, "submit"),
+            (batch.Client, "lookup"),
+            (batch.Client, "cancel_wait"),
         ):
             action = self.enterContext(patch.object(module, name))
             self.addCleanup(action.assert_not_called)
@@ -67,7 +66,9 @@ class CliHelpTests(unittest.TestCase):
             with self.subTest(label=label):
                 self.assertRegex(
                     output,
-                    re.escape(label) + r"(?: [A-Z][A-Z0-9_-]*)? " + re.escape(description),
+                    re.escape(label)
+                    + r"(?: [A-Z][A-Z0-9_-]*)? "
+                    + re.escape(description),
                 )
 
     def test_root_help(self):
@@ -78,7 +79,10 @@ class CliHelpTests(unittest.TestCase):
             (
                 "User commands",
                 (
-                    ("setup", "Install worker integration components"),
+                    ("setup", "Install worker integration components or upgrade them"),
+                    ("start", "Start the installed null-only services"),
+                    ("stop", "Stop the installed null-only services"),
+                    ("serve", "Run the local control plane in the foreground"),
                     ("monitor", "Open the interactive worker monitor"),
                     ("cancel-quota-wait", "Cancel pending quota retries"),
                     ("uninstall", "Remove worker integration components"),
@@ -99,17 +103,17 @@ class CliHelpTests(unittest.TestCase):
                 "Internal commands",
                 (
                     ("notify", "Report agent task lifecycle events"),
+                    ("agent", "Inspect and validate agent results"),
                     ("banner", "Display the worker preparation banner"),
                     ("requirements", "Check worker prerequisites"),
                     ("models", "Inspect and refresh the model catalog"),
-                    ("bridge", "Manage the Desktop Commander bridge"),
+                    ("bridge", "Manage the configured bridge"),
                 ),
             ),
         )
         sections = [
             "\n".join(
-                [heading + ":"]
-                + [f"  {command:<17}  {text}" for command, text in rows]
+                [heading + ":"] + [f"  {command:<17}  {text}" for command, text in rows]
             )
             for heading, rows in expected
         ]
@@ -117,18 +121,32 @@ class CliHelpTests(unittest.TestCase):
             output.split(brief + "\n\n", 1)[1], "\n\n".join(sections) + "\n"
         )
 
+    def test_null_lifecycle_help(self):
+        for command in ("setup", "start", "stop", "uninstall"):
+            self.assert_help(
+                [command],
+                cli.COMMANDS[command],
+                (
+                    (
+                        "--null-only",
+                        "Authorize noninteractive lifecycle only for verified null providers",
+                    ),
+                ),
+            )
+
     def test_setup_help(self):
         self.assert_help(
             ["setup"],
-            "Install worker integration components.",
+            "Install worker integration components or upgrade them.",
             (
-                ("--preview", "Preview the service configuration"),
+                ("--dry-run", "Show the full setup plan without changes"),
                 ("--install-hook", "Install only the shell banner"),
-                ("--install-service", "Install only the user service"),
+                ("--install-service", "Install and activate both user services only"),
             ),
         )
         self.assertIn(
-            "Without options, install both components.", self.help_output(["setup"])
+            "Without options, install or upgrade the hook and activate both user services.",
+            self.help_output(["setup"]),
         )
 
     def test_uninstall_help(self):
@@ -139,6 +157,7 @@ class CliHelpTests(unittest.TestCase):
         )
 
     def test_banner_help(self):
+        self.assertIn("both user service states", self.help_output(["banner"]))
         self.assert_help(
             ["banner"],
             "Display the worker preparation banner.",
@@ -148,7 +167,7 @@ class CliHelpTests(unittest.TestCase):
     def test_bridge_help(self):
         self.assert_help(
             ["bridge"],
-            "Manage the Desktop Commander bridge.",
+            "Manage the configured bridge.",
             (
                 ("--update", "Update the local bridge installation"),
                 ("--foreground", "Run the bridge in the foreground"),
@@ -165,7 +184,7 @@ class CliHelpTests(unittest.TestCase):
             "Check worker prerequisites.",
             (
                 ("hook", "Check shell reminder requirements"),
-                ("service", "Check bridge service requirements"),
+                ("service", "Check user service requirements"),
                 ("tools", "Check coding agent requirements"),
                 ("all", "Check all requirements (default)"),
             ),
@@ -179,6 +198,10 @@ class CliHelpTests(unittest.TestCase):
                 ("PROJECT_DIR", "Target project directory"),
                 ("--task", "Provide task instructions inline"),
                 ("--task-file", "Read task instructions from a file"),
+                (
+                    "--backend",
+                    "Select the execution backend (codex, null for synthetic execution)",
+                ),
                 ("--resume", "Resume an existing agent session"),
                 ("--repo-ro", "Authorize read-only repository access"),
                 ("--repo-rw", "Authorize read-write repository access"),
@@ -193,6 +216,7 @@ class CliHelpTests(unittest.TestCase):
             (
                 ("run", "Execute a batch manifest"),
                 ("status", "Display batch status"),
+                ("review", "Acknowledge a completed batch"),
                 ("resume", "Resume an existing batch"),
             ),
         )
@@ -206,6 +230,11 @@ class CliHelpTests(unittest.TestCase):
         self.assert_help(
             ["batch", "status"],
             "Display batch status.",
+            (("id", "Full batch identifier"),),
+        )
+        self.assert_help(
+            ["batch", "review"],
+            "Acknowledge a completed batch.",
             (("id", "Full batch identifier"),),
         )
         self.assert_help(
@@ -260,7 +289,7 @@ class CliHelpTests(unittest.TestCase):
             common
             + (
                 ("CODEX_PID", "Coding agent process ID"),
-                ("RESUME_ID", "Existing Codex session ID"),
+                ("RESUME_ID", "Existing engine session ID"),
                 ("METADATA_FILE", "Path to captured execution metadata"),
             ),
         )

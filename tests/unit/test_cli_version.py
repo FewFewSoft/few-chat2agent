@@ -4,9 +4,11 @@ import io
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from importlib import metadata
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
-from few_chat2agent import cli
+from few_chat2agent import dispatch as cli
+from few_chat2agent.bridges.desktop_commander import env as desktop_env
+from few_chat2agent.worker.engines.codex import env as codex_env
 
 
 class CliVersionTests(unittest.TestCase):
@@ -14,14 +16,18 @@ class CliVersionTests(unittest.TestCase):
         self.version = self.enterContext(patch.object(metadata, "version"))
         for module, name in (
             (cli.runtime_context, "bind"),
-            (cli, "public_command"),
-            (cli, "load_codex_toolchain"),
-            (cli, "load_desktop_toolchain"),
-            (cli, "bootstrap_command"),
+            (cli.bundle, "public_command"),
+            (codex_env, "load_toolchain"),
+            (desktop_env, "load_toolchain"),
             (cli.subprocess, "run"),
         ):
             preflight = self.enterContext(patch.object(module, name))
             self.addCleanup(preflight.assert_not_called)
+        handler = Mock()
+        self.enterContext(
+            patch.dict(cli.HANDLERS, dict.fromkeys(cli.COMMANDS, handler))
+        )
+        self.addCleanup(handler.assert_not_called)
         self.stdout = self.enterContext(redirect_stdout(io.StringIO()))
         self.stderr = self.enterContext(redirect_stderr(io.StringIO()))
 

@@ -34,19 +34,21 @@ manual tasks are outside this interface. The host client supplies any selection 
 The request is idempotent and returns JSON state. A zero CLI exit code means
 the operation succeeded. Check the target state in JSON to distinguish a pending
 request, completed execution and uncertain termination. Terminal task records
-remain available for 24 hours, then may be purged. Batch markers remain in their
-state directory. Task finalization remains the responsibility of the supervisor.
-It commits terminal state before emitting the single END through the existing
-channel. A crash between commitment and notification can prevent delivery.
+remain visible in direct task status for 24 hours. Batch retention follows
+[history policy](core-control-plane.md#history-and-retention). Batch cancellation remains
+durable in SQLite. The supervisor reports evidence and the service commits
+terminal state before emitting the single END through the existing channel.
+A crash between commitment and notification can prevent delivery.
 
 ## Admission and termination
 
-The registry lock serializes the durable request and admission of workers,
-Codex executions and automatic resumptions. If admission has already won the
-race, the supervisor cancels the admitted execution. A batch request closes
-subsequent admission and prevents batch resumption. A cancelled quota wait does
-not launch Codex, even if resumption has already been claimed but its process
-has not yet passed admission.
+The service serializes durable cancellation with admission and final launch
+authorization for workers, probes, executions and automatic resumptions.
+If launch has already won the race, the supervisor cancels the admitted execution.
+A batch request closes
+subsequent admission and prevents batch resumption. An accepted wait cancellation prevents continuation. After the claim,
+cancel-quota-wait returns 3. Scoped abort still applies and can prevent
+launch until the final gate admits the process.
 
 The supervisor targets its execution tree, including descendants adopted by the
 Linux subreaper. It uses procfs to verify ancestry and identity, then pidfds to
@@ -56,10 +58,12 @@ to cover concurrent forks, and final subreaper verification determines fence
 removal. Any uncertain quiescence leaves the fence in place and produces
 `unknown` when the supervisor can publish the result.
 
-Uncertain termination remains nonterminal. The registry retains the entry without
-a `finished` marker, exposes `unknown`, preserves durable protection and does not
-purge the entry due to age. Finalization is committed only after proof of
-quiescence. See [notifications](runtime-notifications.md).
+Uncertain termination remains nonterminal. The service retains the attempt without
+a completion time, exposes `unknown` and preserves durable protection. Finalization
+is committed only after proof of quiescence. A verified new boot on the same
+commissioned local worker provides proof of termination for prior-boot local
+processes, not functional success; reconcile as ABORTED according to
+[the control plane](core-control-plane.md). See [notifications](runtime-notifications.md).
 
 After observing the request, the supervisor sends SIGINT, then SIGTERM after
 `cancellation.sigint_timeout_seconds` (10 seconds by default), then SIGKILL after

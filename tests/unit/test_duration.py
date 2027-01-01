@@ -5,10 +5,9 @@ import unittest
 from contextlib import redirect_stderr
 from unittest.mock import patch
 
-from few_chat2agent.cli import batch as batch_cli
-from few_chat2agent.coordination import project_lock
-from few_chat2agent.notifications.duration import format_duration
-from few_chat2agent.orchestration.batch import batch
+from few_chat2agent.client.cli import batch as batch_cli
+from few_chat2agent.client.transport import ClientError
+from few_chat2agent.shared.notifications.duration import format_duration
 
 
 class DurationTests(unittest.TestCase):
@@ -39,17 +38,19 @@ class DurationTests(unittest.TestCase):
     def test_batch_admission_timeout_formats_seconds_and_preserves_exit_code(self):
         stderr = io.StringIO()
         with (
-            patch.object(project_lock, "ADMISSION_TIMEOUT", 208),
             patch.object(batch_cli.runtime_context, "bind", return_value=None),
+            patch.object(
+                batch_cli.runtime_context, "coordination_path", return_value=None
+            ),
             patch.object(
                 batch_cli, "public_command", return_value=["fixture", "batch"]
             ),
             patch.object(
-                batch, "run_manifest", side_effect=project_lock.AdmissionTimeout()
+                batch_cli.Client,
+                "lookup",
+                side_effect=ClientError("Database busy after 15s", 75),
             ),
             redirect_stderr(stderr),
         ):
-            self.assertEqual(batch_cli.main(["run", "manifest.json"]), 75)
-        self.assertEqual(
-            stderr.getvalue(), "BUSY: resource admission timeout after 3m 28s\n"
-        )
+            self.assertEqual(batch_cli.main(["lookup", "a" * 32]), 75)
+        self.assertEqual(stderr.getvalue(), "BUSY: Database busy after 15s\n")

@@ -45,7 +45,7 @@ def main():
         os.chdir(root)
         tempfile.tempdir = str(root / "tmp")
 
-        from few_chat2agent.system import runtime_context
+        from few_chat2agent.shared import runtime as runtime_context
 
         runtime_context.install_private(
             root, run=lambda *a: None, notify=lambda *a: None, identity=lambda *a: None
@@ -72,7 +72,11 @@ def main():
             ):
                 target = Path(os.fsdecode(args[0])).absolute().resolve()
                 if target != root and root not in target.parents:
-                    if INTERNAL not in target.parents and stdlib not in target.parents:
+                    if (
+                        INTERNAL not in target.parents
+                        and stdlib not in target.parents
+                        and PROJECT / ".venv/lib" not in target.parents
+                    ):
                         raise PermissionError("Outside synthetic fixture")
                     if event == "open" and args[2] & (
                         os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC
@@ -82,18 +86,21 @@ def main():
         # ctypes is a trusted dependency; further library loading is prohibited by guard.
         assert ctypes.pythonapi is not None
         sys.addaudithook(guard)
-        from dataclasses import asdict
 
-        from few_chat2agent.config import handoff_config as config
-        from few_chat2agent.integrations.codex import codex_adapter as adapter
-        from few_chat2agent.integrations.codex import model_catalog as catalog
-        from few_chat2agent.integrations.codex.codex_sessions import (
+        from few_chat2agent.client import banner
+        from few_chat2agent.server.persistence import control_plane
+        from few_chat2agent.shared.contracts import task_result
+        from few_chat2agent.worker.engines import handoff_config as config
+        from few_chat2agent.worker.engines.codex import codex_adapter as adapter
+        from few_chat2agent.worker.engines.codex import model_catalog as catalog
+        from few_chat2agent.worker.engines.codex import settings as codex_settings
+        from few_chat2agent.worker.engines.codex.codex_sessions import (
             fresh_session_parameters,
             session_parameters,
         )
-        from few_chat2agent.orchestration.batch import batch
-        from few_chat2agent.persistence import batch_state
-        from few_chat2agent.system import banner
+        from few_chat2agent.worker.engines.results import (
+            valid_execution_result,
+        )
 
         class Test(unittest.TestCase):
             def test_catalog_transitions_and_failures(self):
@@ -248,10 +255,10 @@ def main():
                     }
                 )
                 self.assertNotIn(
-                    "recommendation", "\n".join(config.model_lines(settings))
+                    "recommendation", "\n".join(codex_settings.model_lines(settings))
                 )
                 self.assertNotIn(
-                    "WARNING", "\n".join(config.model_lines(config.Settings()))
+                    "WARNING", "\n".join(codex_settings.model_lines(config.Settings()))
                 )
                 native = config.validate(
                     {
@@ -263,7 +270,7 @@ def main():
                     }
                 )
                 self.assertEqual(
-                    "\n".join(config.model_lines(native)).count("WARNING"), 2
+                    "\n".join(codex_settings.model_lines(native)).count("WARNING"), 2
                 )
                 self.assertEqual(
                     config.serialize(config.validate(config.serialize(settings))),
@@ -278,18 +285,18 @@ def main():
                         "fake", root, session, {}, lambda: False, settings=settings
                     )
                     self.assertEqual(
-                        adapter.quota_resume_command(command, None, session), resumed
+                        adapter.quota_resume_command(command, None, session, settings),
+                        resumed,
                     )
                     self.assertIn("custom", command)
                     self.assertIn('model_reasoning_effort="high"', command)
                     self.assertTrue(capture)
+                    record = codex_settings.model_record(settings)
+                    self.assertEqual(record["model"]["configured"], "custom")
                     self.assertEqual(
-                        adapter.command_model_settings(command),
-                        config.model_record(settings),
+                        record["model_reasoning_effort"]["configured"], "high"
                     )
-                    self.assertTrue(
-                        config.valid_model_record(config.model_record(settings))
-                    )
+                    self.assertTrue(codex_settings.valid_model_record(record))
                 model_only = config.validate(
                     {
                         "type": "few-chat2agent.config",
@@ -297,7 +304,7 @@ def main():
                         "agents": {"codex": {"model": "custom"}},
                     }
                 )
-                lines = "\n".join(config.model_lines(model_only))
+                lines = "\n".join(codex_settings.model_lines(model_only))
                 self.assertNotIn("gpt-6.2-sol", lines)
                 self.assertIn("medium", lines)
                 effort_only = config.validate(
@@ -307,7 +314,7 @@ def main():
                         "agents": {"codex": {"model_reasoning_effort": "high"}},
                     }
                 )
-                lines = "\n".join(config.model_lines(effort_only))
+                lines = "\n".join(codex_settings.model_lines(effort_only))
                 self.assertIn("gpt-6.2-sol", lines)
                 self.assertNotIn("medium", lines)
 
@@ -315,23 +322,27 @@ def main():
                 output = io.StringIO()
                 timeout = subprocess.TimeoutExpired("fixture", 1)
                 cached = subprocess.CompletedProcess(
-                    ["fixture"], 0, stdout=b"Cached catalog\n", stderr=b""
+                    ["fixture"],
+                    0,
+                    stdout=b'{"client":"Cached catalog","models":{}}',
+                    stderr=b"",
                 )
                 with patch.object(
                     banner.subprocess, "run", side_effect=[timeout, cached]
                 ) as run:
                     banner.show_catalog(output)
-                self.assertEqual(output.getvalue(), "Cached catalog\n")
+                self.assertIn("📚 Model catalog · Cached catalog", output.getvalue())
                 self.assertEqual(
-                    [call.args[0][3:] for call in run.call_args_list],
-                    [["banner"], ["status", "--compact"]],
+                    [call.args[0][5:] for call in run.call_args_list],
+                    [["banner", "--data"], ["status", "--compact", "--data"]],
                 )
-                self.assertEqual(
-                    [call.kwargs["timeout"] for call in run.call_args_list], [1, 1]
-                )
-                with patch.object(
-                    banner.subprocess, "run", side_effect=timeout
-                ):
+                for call in run.call_args_list:
+                    self.assertEqual(
+                        call.args[0][:5],
+                        [sys.executable, "-I", "-B", "-m", catalog.__name__],
+                    )
+                    self.assertEqual(call.kwargs["timeout"], 1)
+                with patch.object(banner.subprocess, "run", side_effect=timeout):
                     banner.show_catalog(output)
                 self.assertIn("Unavailable", output.getvalue())
 
@@ -348,7 +359,23 @@ def main():
                         },
                     }
                 )
-                directory, state = batch.create_batch({"tasks": []}, {}, settings)
+                directory = root / "tmp"
+                store = control_plane.Store(directory / "control.sqlite3")
+                project = root / "projects/demo"
+                project.mkdir()
+                with store.transaction() as db:
+                    store.insert_batch(
+                        db,
+                        "fixture",
+                        dict(
+                            type="few-chat2agent.batch-manifest",
+                            version=2,
+                            tasks=[
+                                dict(id="demo", project=str(project), prompt="work")
+                            ],
+                        ),
+                        config.serialize_execution(settings),
+                    )
                 (root / "conf/few-chat2agent.jsonc").write_text(
                     json.dumps(
                         {
@@ -358,16 +385,18 @@ def main():
                         }
                     )
                 )
-                saved = json.loads((directory / "state.json").read_text())
+                with store.snapshot() as db:
+                    saved = json.loads(
+                        db.execute("SELECT settings FROM submissions").fetchone()[0]
+                    )
                 self.assertEqual(
-                    config.serialize(config.validate(saved["settings"])),
-                    config.serialize(settings),
+                    config.serialize_execution(config.validate(saved)),
+                    config.serialize_execution(settings),
                 )
                 self.assertEqual(
-                    dict(config.load().codex.options())["model"], "changed"
+                    dict(codex_settings.native(config.load()).options())["model"],
+                    "changed",
                 )
-                project = root / "projects/demo"
-                project.mkdir()
                 session = "01234567-89ab-4def-8123-0123456789ab"
                 session_dir = root / "codex/sessions/2026/12/22"
                 session_dir.mkdir(parents=True)
@@ -389,37 +418,29 @@ def main():
                 with self.assertRaises(ValueError):
                     session_parameters(session, project)
                 started = datetime(2026, 12, 23, 0, 1, tzinfo=UTC).timestamp()
-                record = config.model_record(
+                record = codex_settings.model_record(
                     settings, fresh_session_parameters(session, started, project)
                 )
                 self.assertEqual(record["model"]["configured"], "fixture")
                 self.assertEqual(record["model"]["observed"], "observed")
                 self.assertEqual(record["model_reasoning_effort"]["observed"], "medium")
-                result = batch_state.RunResult(
+                result = task_result.RunResult(
                     "codex", 0, process_exit=0, model_settings=record
                 )
-                attempt = batch_state.Attempt(
-                    "fixture", project, directory / "receipt", "fixture"
+                self.assertTrue(valid_execution_result(result, "codex"))
+                invalid = task_result.RunResult(
+                    "codex", 0, process_exit=0, model_settings={}
                 )
-                attempt.claim()
-                attempt.finish(result)
-                self.assertEqual(attempt.status(), ("finished", result))
-                legacy = batch_state.Attempt(
-                    "legacy", project, directory / "legacy", "legacy"
-                )
-                legacy.claim()
-                old = asdict(result)
-                old.pop("model_settings")
-                batch_state.write_state(
-                    legacy.receipt, dict(legacy.identity, version=3, result=old)
-                )
-                with self.assertRaises(ValueError):
-                    legacy.status()
+                self.assertFalse(valid_execution_result(invalid, "codex"))
 
         result = unittest.TextTestRunner(verbosity=2).run(
             unittest.defaultTestLoader.loadTestsFromTestCase(Test)
         )
-        return 0 if result.wasSuccessful() else 1
+        return (
+            0
+            if result.wasSuccessful() and result.testsRun and not result.skipped
+            else 1
+        )
 
 
 if __name__ == "__main__":

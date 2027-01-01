@@ -1,0 +1,6 @@
+{
+  "type": "few-chat2agent.config",
+  "version": 2,
+  "backend": "null",
+  "bridge": "null"
+}

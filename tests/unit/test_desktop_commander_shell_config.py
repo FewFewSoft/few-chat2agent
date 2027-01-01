@@ -9,8 +9,8 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
-from few_chat2agent.integrations.desktop_commander import shell_config
-from few_chat2agent.system import setup_bootstrap
+from few_chat2agent.bridges.desktop_commander import shell_config
+from few_chat2agent.deployment import setup as setup_bootstrap
 
 
 class ShellConfigTests(unittest.TestCase):

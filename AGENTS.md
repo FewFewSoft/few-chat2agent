@@ -80,3 +80,25 @@ This root AGENTS.md is authoritative for maintenance of few-chat2agent.
   useful; do not extend this convention to other repository directories.
 - Specify UI language per project. Never infer it from the user's language or
   source code; ask when it is unspecified.
+
+# Experimental control plane
+
+- Use FastAPI, Pydantic, Uvicorn and uv. Retain the existing packaged src layout,
+  argparse CLI, uv_build, unittest suite, Ruff and ty. Use English CLI output.
+- The explicit project exception to generic backend and CLI templates is plain
+  sqlite3 for application persistence. Use Alembic for SQL schema revisions;
+  SQLAlchemy is limited to the migration environment. No ORM, SQL document
+  parsing or implicit destructive migration.
+- Keep persistent data in data/, private configuration in conf/, and sanitized
+  samples in conf.samples/. Keep API, application rules, persistence and engine
+  integrations separate where useful; avoid empty layers and generic frameworks.
+- Follow specs/core-control-plane.md for the experimental target architecture.
+  Preserve existing safety invariants and identify conflicting legacy specs.
+- Test only with private temporary databases, sockets and fake engines. Never
+  start or modify operational services, profiles, credentials or runtime data.
+- Record decisions, blockers, evidence and remaining work in control-plane-report.md.
+
+- Use tests/runs/<run-id>/ for isolated test artifacts as specified in
+  specs/development-testing.md. Process-spawning control-plane tests require
+  the private namespace launcher. Never delete artifacts before verified
+  descendant termination; preserve failed or uncertain runs.

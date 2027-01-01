@@ -3,6 +3,9 @@
   // UTF-8 JSON with comments, no trailing commas, maximum 64 KiB; unknown fields are rejected.
   "type": "few-chat2agent.config",
   "version": 2,
+  "backend": "codex",
+  // Select "null" for a local-only bridge independently of execution.
+  "bridge": "desktop-commander",
   "agents": {
     "codex": {
       // Both model and effort may be null for native selection; null effort alone delegates effort.
@@ -41,6 +44,18 @@
   },
   // Conversation policy. Git operations still require the appropriate scope and authorization.
   "workflow": {"git": false},
+  "monitor": {
+    // Terminal title only. Each option is a boolean and defaults to true.
+    "title": {
+      "enabled": true,
+      // Count unread completions when focus reporting is available.
+      "completions": true,
+      // Show the verified active count.
+      "working": true,
+      // Show available remaining percentages.
+      "quota": true
+    }
+  },
   "orchestration": {
     // Shared host concurrency, integer 1–999999999; launchers must agree.
     "host_max_parallel": 8,
@@ -48,6 +63,12 @@
     "probe_timeout_seconds": 3,
     // Optional tmux live inspection for direct runs.
     "live_inspect": true
+  },
+  // Positive integers. The service reads retention and timing at each purge.
+  "history": {
+    "retention_unreviewed_days": 30,
+    "retention_reviewed_days": 7,
+    "purge_interval_minutes": 60
   },
   "notifications": {
     // all = every task; final = standalone/inline and overall batch; none = silent.

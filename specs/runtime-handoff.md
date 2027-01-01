@@ -8,19 +8,22 @@ Treat this prompt as instructions, not a task. Acknowledge it and wait for the
 human's request. Do not run commands, launch Codex, execute examples, edit files,
 install tools, authenticate, start services, or change the environment on receipt.
 
-The human explicitly runs `few-chat2agent setup` to install both components,
-or `--install-hook` / `--install-service` to install individually; do not run setup on receipt of this prompt. The uninstall command is reserved for the human's terminal and must never be invoked through the bridge.
+The human explicitly runs `few-chat2agent setup` to install the hook and both user services,
+or `--install-hook` / `--install-service` to select the hook or the service pair; do not run setup on receipt of this prompt. Uninstall requires the human terminal except for explicit verified null-only lifecycle commands outside the bridge. Never invoke uninstall through the bridge.
 `few-chat2agent banner` displays the preparation reminder at any time.
-`few-chat2agent bridge --foreground` launches the foreground bridge.
+`few-chat2agent bridge --foreground` launches the selected foreground bridge.
+The [bridge selection contract](setup-bootstrap.md#bridge-selection) scopes
+the remote instructions and prompt below to Desktop Commander. Null bridge
+supports local CLI use only and reports local service readiness.
 The optional interactive Bash hook invokes `few-chat2agent banner --hook` on
 every eligible human terminal and skips
-recognized Codex/Desktop Commander ancestry. Detection is a convenience heuristic,
+recognized agent, supervisor and Desktop Commander ancestry. Detection is a convenience heuristic,
 not a security boundary. A verified SSH executable ends the ancestry walk;
 protected root SSH parents are not required to be readable. Other ambiguous
 ancestry suppresses automatic display. `few-chat2agent banner` explicitly shows it again.
 Setup checks all selected requirements before any mutation (both profiles for
-plain setup); a partial failure is reported accurately without silently
-starting or enabling a service. Preview reports missing requirements without
+plain setup). Explicit service setup enables and starts both independent user
+units and reports partial failures. Setup --dry-run reports missing requirements without
 writing files. `few-chat2agent` with no arguments is equivalent to
 `few-chat2agent --help` and runs no checks. `few-chat2agent requirements`
 is equivalent to `few-chat2agent requirements all`.
@@ -29,8 +32,10 @@ installs or downloads dependencies. The all profile distinguishes prerequisites
 for one-shot from persistent-only and hook-only checks; its exit status remains
 0 only if all selected checks pass, 1 for missing prerequisites, 2 for invalid usage. Terminal reminder
 banners use color on compatible terminals; the copy/paste instruction remains
-plain. Show the compact local model catalog first, then the Desktop Commander
-check/cross and task summary, followed by the unchanged bootstrap prompt.
+plain. Show the compact local model catalog first, then both user service
+states and the task summary, followed by the unchanged bootstrap prompt.
+Use the [SSH banner contract](setup-bootstrap.md#ssh-banner) for state labels
+and commands, including the follow hint during transitions.
 A recorded service failure is omitted only when the service is active and its
 verified successful activation timestamp is strictly newer than the failure.
 Keep maintenance failures visible and provide user-service status and journal
@@ -38,8 +43,8 @@ commands whenever a current problem or unresolved failure is reported.
 Do not delete failure records to change the display.
 Explicit setup compares the desired and installed content for the selected
 component. `few-chat2agent banner` displays the reminder without consuming the automatic notice.
-Service updates reload the user manager but leave a running connection untouched;
-starting or restarting the bridge is a separate human operation.
+Only the human terminal may confirm an affected service restart during ordinary setup. Explicit null-only setup follows the exception in setup-bootstrap.md.
+See [installation and upgrade](setup-bootstrap.md#installation-and-upgrade).
 
 The human prepares the VM and starts and connects Remote Desktop Commander.
 If the connection is unavailable, report it and wait for the human to restore it;
@@ -119,14 +124,10 @@ External repository access is built in; no opt-in is required.
 Each name and canonical root must be unique within a task. RO is cooperative,
 not a filesystem permission boundary. See [batch resource coordination](runtime-batch-execution.md#resources-shared-by-launchers).
 
-The CLI sends START and END automatically; do not add manual notifications or ask Codex to send
-duplicates. Keep the remote session identifier for long commands; do not automatically
-poll or retrieve results. The human requests any follow-up.
-
-Set `orchestration.live_inspect` in the application configuration (enabled by default) to inspect a
-mission on the VM. The runner prints a dedicated tmux session name and a
-read-only attachment command. See [Live inspection](runtime-notifications.md#live-inspection)
-for the session lifecycle and output.
+The service emits managed START and completion notices. Keep the remote
+session identifier for long commands. The CLI waits for completion and
+reads the execution log through the service. Use the monitor for a separate
+read-only view. The human requests any follow-up.
 
 ## Manual tasks: send START and END
 
@@ -171,18 +172,20 @@ transition: `🤖 1 🚀 START Codex [project] task preview | task: 8e5940bf314a
 `Manual`. Zero is always shown. Terminal notices are colored and completion bells follow the configured policy;
 stdout is plain. Labels are sanitized and truncated.
 
-The registry is private under the canonical checkout's `data/tasks/` directory and requires
-Python 3.11 or newer and Linux `/proc`. Registry updates are locked, and
-notification delivery is separately serialized after the registry lock is released.
-Expired manual tasks and unmanaged stale records are excluded and pruned on the next successful transition. Managed executions with unconfirmed termination remain nonterminal and retained even when the supervisor is dead or its PID is reused. Manual tasks can span remote sessions; finish them within 24 hours. `status` is read-only and
-shows the active task count plus each active task's local start time, mode,
-project and bounded label. It never monitors tasks or changes services.
-A rejected END preserves other tasks; retry a failed END with the same token.
-An unknown/expired token returns 3; invalid input or registry errors return 2.
-A valid manual END can still finish an expired token until a successful transition prunes it; it cannot finalize an uncertain managed execution.
-Malformed registry entries reject transitions before writing state or sending a
-notice. Do not edit the registry to change counts; counts come from task records.
+The service maintains attempts and standalone notices in SQLite. Python 3.11 or newer
+and Linux `/proc` are required. The service commits transitions before
+best-effort delivery. Concurrent terminal output can arrive out of order.
+Manual tasks can span remote sessions. Their active visibility lasts 24 hours.
+Unknown managed executions remain protected even after supervisor loss or
+PID reuse. Status reads the monitor projection and lists active standalone
+work and unfinished batches.
 
+A rejected END preserves other tasks; retry a failed END with the same token.
+An unknown, closed or wrong-mode token returns 3. Invalid input or service
+errors return 2. A valid manual END can finish an older open notice. The
+service stores notices separately from managed execution evidence.
+
+The private supervisor module is `few_chat2agent.worker.supervisor`.
 The runner accepts `PROJECT_DIR --task-file TASK_FILE`,
 or `PROJECT_DIR --task "instructions"`. Relative task paths resolve from the
 caller's directory. It loads NVM when present, passes instructions through
@@ -191,14 +194,14 @@ automatically adding a Git-related preference based on repository discovery.
 Restricted write scopes require the configured `--skip-git-repo-check` flag.
 Apply `workflow.git` to delegated tasks. When false, explicitly prohibit Git.
 ChatGPT retains read-only inspection in either mode. Explicit
-more restrictive session rules take precedence. Once a task starts, the supervisor
-attempts END and prints `FEW_CHAT2AGENT_EXIT_CODE=N`. It forwards HUP, INT,
-and TERM to the Codex process group, allows a short grace period before
-escalating to SIGKILL, and reports 129, 130, and 143 respectively. The Linux subreaper tracks descendants even when they leave the initial process group. Unconfirmed termination retains durable fences and a nonterminal registry entry; see [cancellation](runtime-emergency-abort.md). SIGKILL of the supervisor can prevent END. Output capture errors are diagnosed separately from the
+more restrictive session rules take precedence. After finalization the service attempts END and the waiting client
+prints `FEW_CHAT2AGENT_EXIT_CODE=N`. Use scoped Task Manager cancellation.
+Disconnecting the client leaves accepted work under service control.
+The Linux subreaper tracks descendants even when they leave the initial process group. Unconfirmed termination retains durable fences and a nonterminal attempt; see [cancellation](runtime-emergency-abort.md). SIGKILL of the supervisor can prevent END. Output capture errors are diagnosed separately from the
 Codex exit status. Notifications
 are best effort: inaccessible terminals, broken output or a crash after state
-commit can lose a notice. The registry remains the count authority; notifications
-do not prove success. Do not delete registry files while tasks are running.
+commit can lose a notice. The service remains the count authority; notifications
+do not prove success.
 
 ## Automatic quota recovery
 
@@ -210,14 +213,19 @@ stream can reserve the session before final confirmation. Uncertain quiescence
 retains a session fence. Batch resumption instead uses the durable attempt
 receipts and dependency graph as specified in [BATCH](runtime-batch-execution.md).
 
-Direct, live-inspect and cooperative batch handoffs can resume the same session
+Direct and cooperative batch handoffs can resume the same session
 once after a terminal Codex failure, at the recorded reset plus 60 seconds.
-Recovery is enabled when JSON capture is available. The task keeps its reservations, execution fences,
-and any batch slot. A waiting notice includes the full task ID and the exact
+Recovery is enabled when JSON capture is available. The quota claim allocates
+a fresh batch-local execution ID before continuation. The supervisor passes
+it to the resumed engine and binds subsequent reports to it. The original
+execution cannot submit a declaration for the continuation. The task keeps its reservations, execution fences,
+and any batch slot. A waiting log line includes the full attempt ID and the exact
 `few-chat2agent cancel-quota-wait TASK_ID` command (or the absolute source invocation). The command accepts only a currently
 waiting task and exits 3 when the wait has already ended or been claimed for
-launch. A cancelled wait exits 143. The supervisor sends a separate notice at
-resumption. An initial WAIT and periodic WAIT broadcasts go through the notification channel, including the execution output and eligible SSH terminals. The RESUME notice identifies the blocking window. The wait deadline and evidence live only in memory; an interrupted supervisor does not restore a wait on restart.
+launch. A cancelled wait exits 143. The supervisor writes initial and periodic WAIT lines and a RESUME line to
+the execution log. These identify the blocking window. Persist the retry budget and claim.
+An interrupted supervisor must never restore a wait from stored timers or
+display evidence.
 
 Evidence must identify the `codex` rate-limit scope, validate noncontradictory
 windows by duration (300 minutes and 10080 minutes), and show at least one
@@ -238,11 +246,10 @@ and permits only one automatic retry. An explicit cancellation prevents
 resumption. Manual recovery of a confirmed failure is a separate
 [batch operation](runtime-batch-execution.md#evidence-status-and-resumption).
 
-WAIT broadcast intervals are adaptive, based on remaining time (including
+WAIT log intervals are adaptive, based on remaining time (including
 the safety margin): >24h: 12h; >6h–24h: 3h; >2h–6h: 1h; >1h–2h: 30m;
->30m–1h: 10m; <=30m: 5m. Measure the interval since the last broadcast
-monotonically, without duplicate bursts at threshold crossings. Include the
-task ID, time remaining, local resume deadline, and cancellation command.
+>30m–1h: 10m; <=30m: 5m. Measure the interval monotonically. Include the
+attempt ID, remaining seconds, Unix deadline and cancellation command.
 
 A complete, consistent JSON capture must identify exactly one session and
 one terminal failure, with a positive Codex exit status. Evidence may come
@@ -288,13 +295,19 @@ Do not automatically monitor or retrieve results after launching a Codex task.
 ## Direct runner write scopes
 
 The repeatable `--write-scope /DIR` option precedes the prompt source. It uses
-the same semantics as `write_scopes` in the [batch execution contract](runtime-batch-execution.md). Omitting the option or using `/` reserves the entire project. Declared paths are relative to the primary project. Codex retains the root as its working directory and the entire project as reading context. In scoped mode, the runner conveys scopes in the prompt, including after quota recovery, and skips its Git discovery. Reservations inherited through the historical descriptor require a scope covering the entire project.
+the same semantics as `write_scopes` in the [batch execution contract](runtime-batch-execution.md).
+Omitting the option or using `/` reserves the entire project. Paths are relative
+to the primary project. Codex retains the root as its working directory and
+the entire project as reading context. In scoped mode, the runner conveys
+scopes in the prompt, including after quota recovery, and skips Git discovery.
 
 ## Emergency cancellation
 
 Set `FEW_CHAT2AGENT_CONVERSATION` at launch to make the handoff available
 to the scoped [Task Manager](runtime-emergency-abort.md). Its cancellation request
 covers active execution and automatic quota waiting, and uses the same
-admission lock as the initial Codex launch and the quota retry.
+service launch gate as the initial Codex launch and the quota retry.
 
-Task completion durations and quota wait countdowns use at most the two largest nonzero units (d/h/m/s), without rounding lower units; zero is `0s`. See [notifications](runtime-notifications.md).
+Standalone completion durations use at most the two largest nonzero units
+(d/h/m/s), without rounding lower units. Zero is `0s`. WAIT lines show
+remaining seconds. See [notifications](runtime-notifications.md).

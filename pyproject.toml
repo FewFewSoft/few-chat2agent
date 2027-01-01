@@ -7,18 +7,25 @@ name = "few-chat2agent"
 version = "3.0.0"
 description = "The missing link between AI chatbots and coding agents."
 requires-python = ">=3.11"
-dependencies = []
+dependencies = [
+    "alembic>=1.16,<2",
+    "fastapi>=0.115,<1",
+    "pydantic>=2.10,<3",
+    "sqlalchemy>=2.0,<2.1",
+    "uvicorn>=0.34,<1",
+]
 license = "Apache-2.0"
 license-files = ["LICENSE"]
 
 [project.scripts]
-few-chat2agent = "few_chat2agent.cli:main"
+few-chat2agent = "few_chat2agent.dispatch:main"
 
 [dependency-groups]
 dev = ["ruff", "ty==1.5.0"]
 
 [tool.ruff]
 target-version = "py311"
+extend-exclude = ["tests/runs"]
 
 [tool.ruff.lint]
 select = ["E4", "E7", "E9", "F", "I", "UP"]

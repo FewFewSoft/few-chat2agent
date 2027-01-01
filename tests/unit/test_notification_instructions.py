@@ -1,85 +1,58 @@
-"""Copyable notification and inspection instructions with process doubles."""
+"""Copyable quota cancellation instructions with process doubles."""
 
 import io
 import unittest
 from contextlib import redirect_stdout
-from pathlib import Path
-from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
-from few_chat2agent.orchestration.recovery import quota_recovery
-from few_chat2agent.orchestration.tasks import live_inspection
+from few_chat2agent.shared.contracts.task_result import RunResult
+from few_chat2agent.worker import quota_recovery
+from few_chat2agent.worker.engines.codex.quota_evidence import QuotaReset
 
 
 class NotificationInstructionsTests(unittest.TestCase):
+    def test_unusable_deadlines_cannot_enter_recovery(self):
+        for deadline in (None, True, 0, -1, float("nan"), float("inf"), 10**100):
+            with self.subTest(deadline=deadline):
+                self.assertFalse(quota_recovery.valid_deadline(deadline))
+
     def test_wait_contains_full_task_id_and_copyable_cancellation(self):
-        token = "0123456789abcdef0123456789abcdef"
-        messages = []
-        clock = SimpleNamespace(time=lambda: 120, monotonic=lambda: 120)
-        reset = quota_recovery.QuotaReset(((300, 60),))
+        from few_chat2agent.worker import supervisor
+
+        worker = Mock(return_value=0)
+        worker.attempt = "0123456789abcdef0123456789abcdef"
+        worker.report.side_effect = ["waiting", "cancelled", "cancelled"]
         with (
             patch.object(
-                quota_recovery,
+                supervisor,
                 "public_command",
                 side_effect=lambda *args: ["/fixture/few-chat2agent", *args],
             ),
-            patch.object(quota_recovery.task_registry, "begin_quota_wait"),
-            patch.object(
-                quota_recovery.task_registry, "quota_wait", return_value="waiting"
-            ),
+            patch.object(supervisor.time, "time", return_value=120),
+            redirect_stdout(io.StringIO()) as output,
         ):
-            outcome = quota_recovery.wait(
-                token,
-                reset,
-                lambda: 0,
-                lambda message, phase, code: messages.append((message, phase, code)),
-                lambda: None,
-                clock=clock,
-            )
-        self.assertEqual(outcome, "waiting")
-        self.assertEqual(len(messages), 1)
-        message, phase, code = messages[0]
-        self.assertEqual((phase, code), ("WAIT", 0))
-        self.assertIn(
-            f"cancel: /fixture/few-chat2agent cancel-quota-wait {token}", message
-        )
-        self.assertNotIn("--all", message)
-
-    def test_inspection_prints_detach_guidance(self):
-        output = io.StringIO()
-        fixture = Path("/fixture/inspect")
-        with (
-            patch.object(live_inspection, "write_state"),
-            patch.object(
-                live_inspection.subprocess,
-                "run",
-                return_value=SimpleNamespace(returncode=0),
-            ),
-            patch.object(Path, "exists", lambda path: path == fixture / "status"),
-            patch.object(Path, "is_file", return_value=False),
-            patch.object(Path, "read_text", return_value="0"),
-            patch.object(live_inspection.handoff_config, "serialize", return_value={}),
-            redirect_stdout(output),
-        ):
-            result = live_inspection.inspect(
-                "tmux",
-                fixture,
-                "fixture",
-                "/fixture/project",
+            result, session = supervisor.Supervisor.resume(
+                worker,
                 [],
-                False,
                 {},
-                lambda: 0,
-                None,
-                None,
-                {},
-                SimpleNamespace(explicit=()),
+                RunResult("codex", 1, process_exit=1),
+                QuotaReset(((300, 180),)),
             )
-        self.assertEqual(result, 0)
+        self.assertIsNone(session)
+        self.assertEqual(result.exit_code, 143)
         self.assertIn(
-            "tmux -S /fixture/inspect/socket attach -r -t fixture", output.getvalue()
-        )
-        self.assertIn(
-            "Detach with Ctrl+B, then D; detaching does not stop the task.",
+            f"Cancel with /fixture/few-chat2agent cancel-quota-wait {worker.attempt}",
             output.getvalue(),
         )
+        worker.execute.assert_not_called()
+
+    def test_broadcast_cadence(self):
+        for remaining, interval in (
+            (86401, 43200),
+            (86400, 10800),
+            (21600, 3600),
+            (7200, 1800),
+            (3600, 600),
+            (1800, 300),
+        ):
+            self.assertEqual(quota_recovery.broadcast_interval(remaining), interval)

@@ -9,8 +9,8 @@ from unittest.mock import patch
 
 from isolated_tests import require_isolation
 
-from few_chat2agent.integrations.codex import quota_display as codex_notice
-from few_chat2agent.orchestration.recovery.quota_recovery import QuotaReset, quota_reset
+from few_chat2agent.worker.engines.codex import quota_display as codex_notice
+from few_chat2agent.worker.engines.codex.quota_evidence import QuotaReset, quota_reset
 
 NOW = 1800000000
 

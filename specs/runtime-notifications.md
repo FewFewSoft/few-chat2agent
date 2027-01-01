@@ -12,8 +12,8 @@ few-chat2agent manual end "$token" "$result"
 few-chat2agent manual status
 ```
 
-The runner reads task instructions through stdin, loads NVM if present, uses the
-configured Codex permissions, and reports `FEW_CHAT2AGENT_EXIT_CODE=N` when a
+The runner passes task instructions on stdin, loads NVM if present and uses the
+configured Codex permissions. The client reports `FEW_CHAT2AGENT_EXIT_CODE=N` when a
 started task finishes. For inline instructions use `--task`. For files, use
 `--task-file FILE`. Relative file
 paths resolve from the caller's directory. Both runner examples use only
@@ -21,20 +21,17 @@ the primary project. For an external dependency, place `--repo-ro NAME`
 or `--repo-rw NAME` before the prompt source. See the
 [handoff contract](runtime-handoff.md#delegate-implementation-or-substantial-project-work-to-codex).
 
-All launchers for the bound checkout share a private registry at
-`data/tasks/` (Bash, Python 3.11 or newer, and Linux `/proc` required).
-Random tokens identify tasks; `flock` and atomic replacement protect updates.
-The registry lock commits state transitions and assigns delivery order. A
-separate delivery lock serializes notifications after release of the registry
-lock, including potentially slow quota reads and terminal writes. Counts include
+The service owns lifecycle state in SQLite. Random tokens identify manual
+and standalone agent notices. Managed work uses submission and attempt IDs.
+Delivery follows commit. Concurrent deliveries can arrive out of order.
+Keep slow quota reads and terminal writes outside
+transactions. Counts include
 both manual and Codex tasks and always show
 zero, with the count immediately before the status emoji:
 
 ```text
-[12:00:00] 🤖 3 🚀 START Codex [project] task preview | task: 8e5940bf314a
-[12:00:42] 🤖 2 ✅ END Codex [project] duration: 42s | task: 8e5940bf314a | model: gpt-5.4 | tokens: 1,025 | session: 01234567-89ab-4def-8123-0123456789ab
-[12:00:44] 🤖 1 ❌ ERROR Codex [project] duration: 18s | task: f260a31cd2b4
-[12:01:35] 🤖 0 ✅ END Codex [project] duration: 1m 35s | task: 50d6f124a3e7
+[12:00:00] 🤖 1 🚀 START Manual [project] — Requested manual work
+[12:00:42] 🤖 0 ✅ END Manual [project] duration: 42s
 ```
 
 Manual tracking of direct chatbot work is opt-in through
@@ -91,11 +88,17 @@ For managed batch tasks, the public manual override is never accepted. The
 runner may derive a yellow ⚠️ WARN notice from a validated
 `few-chat2agent.functional-result` WARNING or PARTIAL with native code 0,
 confirmed session, successful capture and no cancellation or uncertainty.
+Synthetic null uses the same managed lifecycle with its own label and
+[sessionless evidence policy](integration-engines.md).
 Other insufficient functional results, including missing or invalid functional
 declarations on confirmed termination, receive the red ❌ ERROR marker even
 when the real native code is zero; a confirmed success retains green ✅ END.
 UNKNOWN is reserved for unconfirmed technical termination (silent notice).
-For a non-success functional outcome with native code 0, display the outcome.
+On a verified same-worker boot transition, close unfinished notices associated
+with the previous boot as ABORTED without a fabricated exit code, clear them
+from active counts and retain recorded history according to its retention
+policy. New manual notices record the current boot even without a PID. Do not
+emit historical completion broadcasts or bells during startup reconciliation.
 Notifications omit numeric exit codes for all completion statuses.
 PARTIAL remains insufficient for dependency admission; only the notification
 severity changes. The configured completion bell policy applies to warning
@@ -104,60 +107,35 @@ the raw exit code in result evidence and preserve existing metadata/quota
 reminders. Notification is best effort; batch receipt
 and coordination evidence, not the marker or terminal delivery, determine
 admissibility. See the [batch contract](runtime-batch-execution.md).
-Malformed registry entries reject a transition before any state write or notice;
-project names and labels are sanitized again when read. Do not edit registry files
-to adjust the count: it is derived from task identities, never stored separately.
+Read-only status uses the [monitor snapshot](runtime-monitor.md) and its
+active count. Each unfinished
+standalone row shows local start time, mode (`Codex` or `ChatGPT`), project
+and a bounded label. Unfinished batches appear as separate summary lines.
+Manual notices leave the active view after 24 hours. A valid END can still
+close an open notice. The monitor displays recent completions for 24 hours.
+History retention follows the control-plane policy. Uncertain executions
+retain their protections. Delivery is best effort.
 
-Read-only `status` shows the active task count without revealing tokens. Each active task uses two lines:
-`YYYY-MM-DD HH:MM Codex [project]` or `YYYY-MM-DD HH:MM Manual [project]` in local
-time, followed by its label indented by two spaces. The label uses up to 120
-characters with `...` appended when truncated. Status uses the same label
-whether or not full START prompts are enabled. Dead Codex runners are
-recognized by PID, process start identity and boot ID; manual tasks expire after
-24 hours. Confirmed completions (including standalone and manual tasks)
-remain in the same registry for 24 hours with finish time, actual exit code
-and presentation outcome; they never count as active. Expired completed,
-manual and ordinary stale records are excluded and pruned on the next
-successful transition. Managed executions whose termination is uncertain
-remain nonterminal, count as unresolved and are not age-pruned; their fences
-remain intact. A valid END can still finish a stale entry before pruning.
-Keep manual work within 24 hours and do not
-remove registry files while tasks run. Crashes after an atomic state commit may
-lose a notification, and SIGKILL can prevent the supervisor from sending END. Terminal
-delivery is best effort; use task output and confirmed functional evidence to assess success. An uncertain managed termination emits UNKNOWN instead of END or ERROR.
+Managed START notices use a bounded prompt preview. The full prompt remains
+in the frozen submission. The compatibility setting
+`notifications.broadcast.show_full_prompt` does not expand managed START
+notices. Avoid secrets in task prompts.
 
-With `notifications.broadcast.show_full_prompt` enabled (the default), START shows
-only the START header on the first line and the full task prompt below it in
-the SSH terminal. The prompt keeps its line breaks and backslashes and is
-written as plain text. The registry stores only the bounded label. When disabled, START shows the single-line preview of up to 120 characters, with `...` when truncated. Full prompts can contain sensitive text; do not include secrets in tasks.
-
-Codex START, END and ERROR summaries show `task:` followed by the first 12
-hexadecimal characters of the registry token, or the full task ID for scoped Task Manager launches. Confirmed terminal task outcomes remain available for up to 24 hours. A START with `--resume` ends
-with `resume:` and the requested UUID. Codex END and ERROR summaries show the
-duration, the task identifier, and any available `model:`, `tokens:` and
-`session:` fields, in that order, with ` | ` between fields. The `session:`
-field comes from the session reported by Codex. By default
-the runner uses `codex exec --json` when supported and streams completed agent messages and
+Managed notices identify the direct submission or batch attempt. Standalone
+agent notices show the first 12 hexadecimal characters of the notice token.
+A standalone START with a requested session includes its UUID. Standalone
+completion can include duration and metadata fields such as tokens and
+session. Managed completion uses the committed attempt state. Inspect the
+service result for native exit codes, model evidence and session identity.
+The runner uses structured Codex execution with `--json` and streams completed agent messages and
 errors. Capture failures are reported separately and preserve the Codex exit
-status. Set `agents.codex.capture_metadata` to false to disable capture and use the
-usual Codex tool and progress display. The token count
-adds input and output from the completed turn, with cached input already
-included. Notifications show one concise model field, for example
-`model: gpt-6.2-sol (medium)`. Display configured model and effort when
-explicitly selected (including application defaults); for a null setting,
-show matching observed information if available, otherwise `native default`
-for the model and omit unknown effort. Mark observed native model as
-`(native)` when no effort is available, or include the native indication
-alongside its effort when available. Keep a concise warning that native defaults
-may change and affect quotas when settings delegate to the native client.
-Do not display configured/observed/source debug fields or duplicate the
-model field. No special divergence warning. Preserve the existing full
-prompt display preference, other notification fields, outcomes, and detailed
-configured/observed records with provenance internally; see
-[model catalog](integration-models.md). A first-turn observation never proves
-an unobserved resumed turn. Failed or interrupted runs can have partial metadata.
+status. Managed admission requires `agents.codex.capture_metadata`. Standalone metadata can include the token total from the completed turn
+(input and output, including cached input once) and the captured session.
+The detailed execution evidence contains model provenance. A first-turn
+observation never proves an unobserved resumed turn. Failed or interrupted
+runs can have partial metadata.
 
-Collect quota evidence on every confirmed Codex task completion, independently of notification delivery or preferences. The monitor has no configuration section and reads the available cache without collecting. When `notifications.broadcast.show_quota` is true (default), append a quota reminder to Codex completion notices on stdout and the same terminals; false suppresses only the reminder. The reminder shows the age of the newest trustworthy
+Collect quota display evidence at managed completion and standalone agent END independently of the display preference. The monitor reads the available cache without collecting; its independent client presentation preferences are defined in [runtime-monitor.md](runtime-monitor.md). When `notifications.broadcast.show_quota` is true (default), append a quota reminder to completion notices; false suppresses only the reminder. The reminder shows the age of the newest trustworthy
 snapshot found, for example `Usage snapshot: 2m ago`. Snapshots at least
 15 minutes old are marked stale. A snapshot is marked expired as soon as any of its documented windows has reset.
 Stale and expired reminders show only age and status, never old percentages.
@@ -179,34 +157,22 @@ strict numeric types, valid percentages and resets within each window.
 Reject contradictory duplicate windows. A held-over snapshot is revalidated
 every time it is displayed.
 
-The private task registry keeps one atomically replaced, versioned cache
-entry scoped to the recorded Codex home. Only the current versioned format is read; obsolete cache records are ignored without migration or fabricated values. The cache retains observed plan and freshness;
-a detected incompatible plan change invalidates older percentages even if
-the newer event contains no usable windows. Cache lookup and writes use a dedicated quota cache lock after the registry lock is released; malformed or unsafe cache files are ignored. Bounded
+The service stores one versioned display cache entry per engine and recorded
+Codex home. Ignore obsolete or invalid records without migration. Retain
+observed plan and freshness. A detected incompatible plan change invalidates
+older percentages even if the newer event contains no usable windows.
+Commit cache updates separately from task transitions. Bounded
 lookup can miss older snapshots or evidence outside the scan budget.
 Lookup and cache failures are best effort and do not change task tracking
 or notification delivery. This display cache never authorizes recovery.
 
-Quota waiting uses initial and periodic WAIT broadcasts and RESUME on the
-existing notification channel. The adaptive cadence, exact evidence, and
-cancellation policy are specified in [handoff](runtime-handoff.md#automatic-quota-recovery).
-Tests use private callbacks, state and terminal namespaces as described in
-[testing](development-testing.md).
+Quota waiting writes WAIT and RESUME to the execution log. See
+[handoff](runtime-handoff.md#automatic-quota-recovery) for timing and
+cancellation.
 
 ## Live inspection
 
-With `orchestration.live_inspect` true (default), each runner launches Codex in a
-dedicated tmux session and prints `FEW_CHAT2AGENT_TMUX_SESSION` and a
-`tmux -S … attach -r -t …` command on stdout. Run that command on the same
-host as the runner. Print concise human-facing detach instructions (Ctrl+B,
-then D); detaching does not stop the coding task. Use tmux copy mode for
-recent scrollback. The pane
-displays Codex stderr and, in JSON mode, agent messages, errors, and tool
-command and output events. The runner still reports START and END, the
-Codex exit code, and the Codex session UUID when captured. Use that UUID
-for `--resume`.
-
-The session uses tmux's default bounded scrollback and closes when the
-mission ends. The runner cleans up the dedicated server and temporary
-files on exit, including on handled signals. The pane has no interactive
-shell after Codex completes. tmux must be installed for this opt-in mode.
+The service writes execution output to private logs. The waiting CLI reads
+output via the API. The monitor presents status independently. The
+`orchestration.live_inspect` setting remains accepted for configuration
+compatibility. Service dispatch does not create tmux sessions.

@@ -1,53 +1,55 @@
 """Check CLI defaults without a real tool, configuration, or service manager."""
 
 import io
+import os
+import shutil
+import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import call, patch
 
-from few_chat2agent import cli
-from few_chat2agent.config import handoff_config
-from few_chat2agent.system import check_requirements, setup_bootstrap
+from few_chat2agent import dispatch as cli
+from few_chat2agent.bridges.desktop_commander import env as desktop_env
+from few_chat2agent.deployment import requirements as check_requirements
+from few_chat2agent.deployment import setup as setup_bootstrap
+from few_chat2agent.worker.engines import handoff_config
+from few_chat2agent.worker.engines.codex import env as codex_env
 
 
 class BootstrapDefaultsTests(unittest.TestCase):
-    def test_setup_next_steps_by_component_and_terminal(self):
-        for mode, hook, service in (
-            ("--install-all", True, True),
-            ("--install-hook", True, False),
-            ("--install-service", False, True),
-        ):
-            for tty in (True, False):
-                with (
-                    self.subTest(mode=mode, tty=tty),
-                    redirect_stdout(io.StringIO()) as stdout,
-                    patch.object(stdout, "isatty", return_value=tty),
-                    patch.object(
-                        setup_bootstrap, "service_state", return_value=None
-                    ) as state,
-                ):
-                    setup_bootstrap.setup_next_steps(mode)
-                output = stdout.getvalue()
-                self.assertIn("Setup complete.", output)
-                self.assertEqual("ACTION REQUIRED" in output, service)
-                self.assertNotIn("interactive Bash session", output)
-                for text in (
-                    "systemctl --user start desktop-commander.service",
-                    "systemctl --user restart desktop-commander.service",
-                    "disconnects the bridge",
-                    "systemctl --user enable desktop-commander.service",
-                ):
-                    self.assertEqual(text in output, service)
-                self.assertNotIn("OPTIONAL", output)
-                self.assertEqual(state.call_count, 2 if service else 0)
-                self.assertEqual("\033[" in output, tty)
-                if tty:
-                    self.assertIn("\033[92m", output)
-                    self.assertEqual("\033[93m" in output, service)
+    def setUp(self):
+        self.enterContext(
+            patch("few_chat2agent.deployment.linger.linger_status", return_value=None)
+        )
 
-    def test_interactive_banner_precedes_final_actions(self):
-        from few_chat2agent.system import banner as banner_module
+    def test_restart_requires_explicit_human_confirmation(self):
+        with (
+            patch.object(setup_bootstrap, "human_terminal") as terminal,
+            patch.dict(setup_bootstrap.os.environ, {"HOME": "/fixture/home"}),
+            patch.object(
+                setup_bootstrap.pwd,
+                "getpwuid",
+                return_value=SimpleNamespace(pw_dir="/fixture/home"),
+            ),
+        ):
+            for answer in ("", "yes", "RESTART"):
+                with patch("builtins.input", return_value=answer) as prompt:
+                    self.assertEqual(
+                        setup_bootstrap.confirm_restart([setup_bootstrap.BACKEND]),
+                        answer == "RESTART",
+                    )
+                    self.assertIn(setup_bootstrap.BACKEND, prompt.call_args.args[0])
+            self.assertEqual(terminal.call_count, 3)
+            for error in (EOFError, KeyboardInterrupt):
+                with patch("builtins.input", side_effect=error):
+                    self.assertFalse(
+                        setup_bootstrap.confirm_restart([setup_bootstrap.BRIDGE])
+                    )
+
+    def test_interactive_banner_follows_summary(self):
+        from few_chat2agent.client import banner as banner_module
 
         stream = io.StringIO()
         with (
@@ -56,107 +58,15 @@ class BootstrapDefaultsTests(unittest.TestCase):
             patch.object(stream, "isatty", return_value=True),
             patch.object(setup_bootstrap.sys.stdin, "isatty", return_value=True),
             patch.object(
-                banner_module, "show_reminder", side_effect=lambda: print("BANNER")
-            ),
-            patch.object(
-                setup_bootstrap, "service_state", side_effect=["inactive", "disabled"]
+                banner_module,
+                "show_reminder",
+                side_effect=lambda **kwargs: print("BANNER"),
             ),
         ):
             setup_bootstrap.setup_next_steps("--install-all")
         output = stream.getvalue()
         self.assertLess(output.index("Setup complete."), output.index("BANNER"))
-        self.assertLess(output.index("BANNER"), output.index("ACTION REQUIRED"))
-        self.assertLess(
-            output.index("ACTION REQUIRED"),
-            output.index("systemctl --user enable desktop-commander.service"),
-        )
-        self.assertIn(
-            "systemctl --user start desktop-commander.service", output.splitlines()[-1]
-        )
-
-    def test_setup_actions_follow_confirmed_service_state(self):
-        for active, enabled, start, restart, enable in (
-            ("active", "enabled", False, True, False),
-            ("active", "disabled", False, True, True),
-            ("inactive", "disabled", True, False, True),
-            ("failed", "enabled-runtime", True, False, True),
-            (None, None, True, True, True),
-        ):
-            with (
-                self.subTest(active=active, enabled=enabled),
-                patch.object(
-                    setup_bootstrap, "service_state", side_effect=[active, enabled]
-                ),
-                redirect_stdout(io.StringIO()) as stdout,
-            ):
-                setup_bootstrap.setup_next_steps("--install-service")
-            output = stdout.getvalue()
-            for verb, expected in (
-                ("start", start),
-                ("restart", restart),
-                ("enable", enable),
-            ):
-                self.assertEqual(
-                    f"systemctl --user {verb} desktop-commander.service" in output,
-                    expected,
-                )
-            if enable and start and active is not None and enabled is not None:
-                self.assertIn(
-                    "Enable automatic service startup.\nStart Desktop Commander.\n\n"
-                    "systemctl --user enable desktop-commander.service\n"
-                    "systemctl --user start desktop-commander.service",
-                    output,
-                )
-            if active is None:
-                self.assertIn("if it is not running", output)
-                self.assertNotIn(
-                    "systemctl --user start desktop-commander.service\n"
-                    "systemctl --user restart desktop-commander.service",
-                    output,
-                )
-            if enabled is None:
-                self.assertIn("If persistent startup is not enabled", output)
-            if active == "active" and enabled == "disabled":
-                self.assertIn(
-                    "systemctl --user enable desktop-commander.service\n"
-                    "systemctl --user restart desktop-commander.service",
-                    output,
-                )
-
-    def test_service_state_is_bounded_read_only_and_validates_evidence(self):
-        for query, code, output, expected in (
-            ("is-active", 0, "active", "active"),
-            ("is-active", 3, "inactive", "inactive"),
-            ("is-active", 3, "failed", "failed"),
-            ("is-active", 0, "activating", None),
-            ("is-active", 1, "active", None),
-            ("is-enabled", 0, "enabled", "enabled"),
-            ("is-enabled", 0, "enabled-runtime", "enabled-runtime"),
-            ("is-enabled", 1, "disabled", "disabled"),
-            ("is-enabled", 1, "masked", None),
-            ("is-enabled", 1, "", None),
-        ):
-            with (
-                self.subTest(query=query, code=code, output=output),
-                patch.object(
-                    setup_bootstrap.subprocess,
-                    "run",
-                    return_value=SimpleNamespace(returncode=code, stdout=output + "\n"),
-                ) as run,
-            ):
-                self.assertEqual(setup_bootstrap.service_state(query), expected)
-                run.assert_called_once_with(
-                    ["systemctl", "--user", query, "desktop-commander.service"],
-                    capture_output=True,
-                    text=True,
-                    timeout=3,
-                )
-        for error in (
-            OSError("unavailable"),
-            setup_bootstrap.subprocess.TimeoutExpired("systemctl", 3),
-        ):
-            with patch.object(setup_bootstrap.subprocess, "run", side_effect=error):
-                self.assertIsNone(setup_bootstrap.service_state("is-active"))
+        self.assertNotIn("systemctl", output)
 
     def test_setup_errors_color_only_terminal_stderr(self):
         for tty in (False, True):
@@ -168,6 +78,66 @@ class BootstrapDefaultsTests(unittest.TestCase):
                 setup_bootstrap.setup_error("Failure")
             self.assertIn("Failure", stderr.getvalue())
             self.assertEqual("\033[91m" in stderr.getvalue(), tty)
+
+    def test_null_bridge_keeps_codex_requirements(self):
+        with (
+            patch.object(cli.bundle, "public_command", return_value=["fixture"]),
+            patch.object(cli.runtime_context, "bind", return_value=None),
+            patch.object(
+                handoff_config,
+                "load",
+                return_value=handoff_config.Settings(bridge="null"),
+            ),
+            patch.object(codex_env, "load_toolchain") as codex,
+            patch.object(desktop_env, "load_toolchain") as desktop,
+            patch.object(
+                check_requirements.shutil, "which", return_value="fixture"
+            ) as which,
+            patch.object(check_requirements, "manager_reachable", return_value=True),
+            patch(
+                "few_chat2agent.shared.bundle.tool_directory",
+                return_value="fixture",
+            ),
+            redirect_stdout(io.StringIO()),
+        ):
+            self.assertEqual(cli.main(["requirements", "all"]), 0)
+            codex.assert_called_once()
+            desktop.assert_not_called()
+            self.assertIn(call("codex"), which.call_args_list)
+            self.assertNotIn(call("node"), which.call_args_list)
+            self.assertNotIn(call("npm"), which.call_args_list)
+
+    def test_null_requirements_keep_bridge_independent(self):
+        with (
+            patch.object(cli.bundle, "public_command", return_value=["fixture"]),
+            patch.object(cli.runtime_context, "bind", return_value=None),
+            patch.object(
+                handoff_config,
+                "load",
+                return_value=handoff_config.Settings(backend="null"),
+            ),
+            patch.object(codex_env, "load_toolchain") as codex,
+            patch.object(desktop_env, "load_toolchain") as bridge,
+            patch.object(
+                check_requirements.shutil,
+                "which",
+                side_effect=lambda name: None if name == "codex" else "fixture",
+            ) as which,
+            patch.object(check_requirements, "manager_reachable", return_value=True),
+            patch(
+                "few_chat2agent.shared.bundle.tool_directory",
+                return_value="fixture",
+            ),
+            redirect_stdout(io.StringIO()) as out,
+        ):
+            self.assertEqual(cli.main(["requirements", "tools"]), 0)
+            bridge.assert_not_called()
+            self.assertEqual(cli.main(["requirements", "all"]), 0)
+            bridge.assert_called_once()
+            codex.assert_not_called()
+            self.assertNotIn(call("codex"), which.call_args_list)
+            self.assertIn("npm", out.getvalue())
+            self.assertIn("git", out.getvalue())
 
     def test_requirements_retains_python_version_check(self):
         with (
@@ -183,13 +153,13 @@ class BootstrapDefaultsTests(unittest.TestCase):
         self.assertIn("Summary:", stdout.getvalue())
 
     def test_service_preflight_checks_only_necessary_commands(self):
-        from few_chat2agent.integrations.desktop_commander import env
+        from few_chat2agent.shared import bundle
 
         with (
             patch.object(
                 check_requirements.shutil, "which", return_value="fixture"
             ) as which,
-            patch.object(env, "tool_directory", return_value="fixture"),
+            patch.object(bundle, "tool_directory", return_value="fixture"),
             patch.object(
                 check_requirements, "manager_reachable", return_value=True
             ) as manager,
@@ -207,20 +177,26 @@ class BootstrapDefaultsTests(unittest.TestCase):
         self.assertIn("systemctl --user (persistent only)", stdout.getvalue())
 
     def test_bridge_resolves_bash_and_reports_missing_command(self):
-        from few_chat2agent.integrations.desktop_commander import bridge
+        from few_chat2agent.bridges.desktop_commander import bridge
+
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        (root / "conf").mkdir(mode=0o700)
+        self.enterContext(
+            patch.dict(os.environ, {cli.runtime_context.RUNTIME_ROOT: str(root)})
+        )
 
         with (
-            patch.object(cli, "public_command", return_value=["fixture"]),
+            patch.object(cli.bundle, "public_command", return_value=["fixture"]),
             patch.object(cli.runtime_context, "bind", return_value=None),
-            patch.object(cli.shutil, "which", return_value="/fixture/bin/bash"),
+            patch.object(shutil, "which", return_value="/fixture/bin/bash"),
             patch.object(bridge, "main", return_value=0) as launch,
         ):
             self.assertEqual(cli.main(["bridge", "--foreground"]), 0)
             launch.assert_called_once_with("/fixture/bin/bash", ["--foreground"])
         with (
-            patch.object(cli, "public_command", return_value=["fixture"]),
+            patch.object(cli.bundle, "public_command", return_value=["fixture"]),
             patch.object(cli.runtime_context, "bind", return_value=None),
-            patch.object(cli.shutil, "which", return_value=None),
+            patch.object(shutil, "which", return_value=None),
             patch.object(bridge, "main") as launch,
             redirect_stderr(io.StringIO()) as stderr,
         ):
@@ -247,7 +223,7 @@ class BootstrapDefaultsTests(unittest.TestCase):
             hook.assert_not_called()
             service.assert_not_called()
 
-    def test_setup_preview_renders_when_requirements_fail(self):
+    def test_setup_dry_run_renders_when_requirements_fail(self):
         with (
             patch.dict(
                 setup_bootstrap.os.environ, {"HOME": "/fixture/home"}, clear=True
@@ -272,27 +248,45 @@ class BootstrapDefaultsTests(unittest.TestCase):
             patch.object(setup_bootstrap, "install_service") as service,
             redirect_stdout(io.StringIO()) as stdout,
         ):
-            self.assertEqual(setup_bootstrap.main("--preview"), 1)
-            run.assert_called_once_with(["fixture", "requirements", "service"])
+            self.assertEqual(setup_bootstrap.main("--dry-run"), 1)
+            run.assert_has_calls(
+                [
+                    call(["fixture", "requirements", profile])
+                    for profile in ("hook", "service")
+                ]
+            )
             commission.assert_not_called()
             hook.assert_not_called()
-            service.assert_not_called()
+            service.assert_called_once_with(
+                setup_bootstrap.Path("/fixture/home/.config/systemd/user"),
+                setup_bootstrap.Path("/fixture/home"),
+                dry_run=True,
+                hook=False,
+                settings=handoff_config.Settings(),
+            )
         self.assertIn("[Service]", stdout.getvalue())
         self.assertNotIn("Setup complete.", stdout.getvalue())
         self.assertNotIn("ACTION REQUIRED", stdout.getvalue())
 
     def test_requirements_default_and_help(self):
         with (
-            patch.object(cli, "public_command", return_value=["fixture"]) as identity,
+            patch.object(
+                cli.bundle, "public_command", return_value=["fixture"]
+            ) as identity,
             patch.object(cli.runtime_context, "bind", return_value=None),
-            patch.object(cli, "load_desktop_toolchain") as toolchain,
+            patch.object(desktop_env, "load_toolchain") as toolchain,
+            patch.object(
+                handoff_config, "load", return_value=handoff_config.Settings()
+            ),
             patch.object(check_requirements, "main", return_value=1) as requirements,
             redirect_stdout(io.StringIO()),
         ):
             self.assertEqual(cli.main(["requirements"]), 1)
             self.assertEqual(cli.main(["requirements", "all"]), 1)
             self.assertEqual(requirements.call_count, 2)
-            requirements.assert_called_with("all")
+            requirements.assert_called_with(
+                "all", toolchain_ok=True, codex=True, desktop=True
+            )
             toolchain.assert_called()
             identity.reset_mock()
             requirements.reset_mock()
@@ -340,12 +334,18 @@ class BootstrapDefaultsTests(unittest.TestCase):
                 patch.object(
                     setup_bootstrap,
                     "install_service",
-                    side_effect=lambda *_: events.append("service-write") or 7,
-                ),
+                    side_effect=setup_bootstrap.SetupError("fixture failure", 7),
+                ) as service,
                 redirect_stdout(io.StringIO()) as stdout,
                 redirect_stderr(io.StringIO()) as stderr,
             ):
-                code = setup_bootstrap.main("--install-all")
+                if any(checks):
+                    code = setup_bootstrap.main("--install-all")
+                else:
+                    with self.assertRaises(setup_bootstrap.SetupError) as error:
+                        setup_bootstrap.main("--install-all")
+                    code = error.exception.code
+
                 self.assertNotIn("Setup complete.", stdout.getvalue())
                 self.assertNotIn("ACTION REQUIRED", stdout.getvalue())
                 if any(checks):
@@ -353,14 +353,12 @@ class BootstrapDefaultsTests(unittest.TestCase):
                     self.assertEqual(events, ["hook", "service"])
                 else:
                     self.assertEqual(code, 7)
+                    service.assert_called_once()
                     self.assertEqual(
                         events,
                         [
                             "hook",
                             "service",
-                            "commission",
-                            "hook-write",
-                            "service-write",
                         ],
                     )
                     self.assertIn("Partial setup", stderr.getvalue())
@@ -395,19 +393,19 @@ class BootstrapDefaultsTests(unittest.TestCase):
             with self.assertRaisesRegex(
                 setup_bootstrap.SetupError, "Conflicting ownership"
             ):
-                setup_bootstrap.main("--install-all")
+                setup_bootstrap.main("--install-hook")
             hook.assert_not_called()
             service.assert_not_called()
 
-    def test_setup_shell_preference_only_on_service_install(self):
-        from few_chat2agent.integrations.desktop_commander import shell_config
-        from few_chat2agent.system import banner as banner_module
+    def test_setup_modes_select_components_and_banner(self):
+        from few_chat2agent.bridges.desktop_commander import shell_config
+        from few_chat2agent.client import banner as banner_module
 
         for mode in (
             "--install-service",
             "--install-all",
             "--install-hook",
-            "--preview",
+            "--dry-run",
         ):
             with (
                 self.subTest(mode=mode),
@@ -428,14 +426,13 @@ class BootstrapDefaultsTests(unittest.TestCase):
                     return_value=SimpleNamespace(returncode=0),
                 ),
                 patch.object(setup_bootstrap.runtime_context, "commission_setup"),
-                patch.object(setup_bootstrap, "install_hook"),
+                patch.object(setup_bootstrap, "install_hook") as hook,
                 patch.object(
-                    setup_bootstrap, "install_service", return_value=0
+                    setup_bootstrap, "install_service", return_value=[]
                 ) as service,
                 patch.object(
                     shell_config, "configure_default_shell", return_value=True
                 ) as configure,
-                patch.object(setup_bootstrap, "service_state", return_value=None),
                 patch.object(setup_bootstrap.sys.stdin, "isatty", return_value=True),
                 patch.object(setup_bootstrap.sys.stderr, "isatty", return_value=True),
                 patch.object(banner_module, "show_reminder") as banner,
@@ -445,10 +442,16 @@ class BootstrapDefaultsTests(unittest.TestCase):
                 self.assertEqual(
                     banner.call_count, int(mode in ("--install-hook", "--install-all"))
                 )
-                if mode in ("--install-service", "--install-all"):
-                    configure.assert_called_once()
-                    self.assertIn(
-                        b'Environment="SHELL=/bin/sh"', service.call_args.args[1]
+                self.assertEqual(hook.call_count, int(mode == "--install-hook"))
+                if mode != "--install-hook":
+                    service.assert_called_once()
+                    self.assertEqual(
+                        service.call_args.kwargs,
+                        dict(
+                            dry_run=mode == "--dry-run",
+                            hook=mode == "--install-all",
+                            settings=handoff_config.Settings(),
+                        ),
                     )
                 else:
                     configure.assert_not_called()

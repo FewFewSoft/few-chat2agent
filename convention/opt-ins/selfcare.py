@@ -2,65 +2,43 @@
 
 import argparse
 import fcntl
-import json
-import math
 import os
 import re
+import shutil
 import stat
-from datetime import datetime, timezone
+import subprocess
+from datetime import UTC, datetime
 from pathlib import Path
 from uuid import UUID
 
 
 def quiet(data):
-    # A fresh or purged runtime has not created coordination records yet.
-    # Do not interpret missing state as idle if any other evidence exists.
-    if not os.path.lexists(data / "tasks") and not os.path.lexists(data / "locks"):
-        entries = set(os.listdir(data))
-        if entries <= {"model-catalog.json", "manifests", "SELFCARE"}:
-            for name in entries:
-                info = (data / name).lstat()
-                expected = stat.S_ISDIR if name == "manifests" else stat.S_ISREG
-                if not expected(info.st_mode) or info.st_uid != os.getuid():
-                    raise ValueError(f"Unsafe initial runtime entry: {name}")
-            return
-    registry = json.loads((data / "tasks/tasks.json").read_text())
-    tasks = registry["tasks"]
+    """Use the verified installed CLI, not an independent state interpretation."""
+    root = data.parent
+    checkout = os.environ.get("FEW_CHAT2AGENT_CHECKOUT", "")
+    configured = Path(os.environ.get("FEW_CHAT2AGENT_EXECUTABLE", ""))
+    found = shutil.which("few-chat2agent")
     if (
-        registry["type"] != "few-chat2agent.task-registry"
-        or registry["version"] != 1
-        or not isinstance(tasks, dict)
+        checkout != str(root)
+        or not configured.is_absolute()
+        or not found
+        or not Path(found).is_absolute()
+        or Path(found).resolve(strict=True) != configured.resolve(strict=True)
+        or not os.access(configured, os.X_OK)
     ):
-        raise ValueError("Unknown task registry")
-    for key, task in tasks.items():
-        finished = task.get("finished")
-        if (
-            type(finished) not in (int, float)
-            or not math.isfinite(finished)
-            or finished <= 0
-            or task.get("uncertain") is not False
-        ):
-            raise ValueError(f"Unresolved task {key}")
-        if task.get("supervised"):
-            proc = Path("/proc") / str(int(task["pid"])) / "stat"
-            try:
-                start = proc.read_text().rsplit(")", 1)[1].split()[19]
-            except FileNotFoundError:
-                continue
-            if task["identity"] == [boot_id(), start]:
-                raise ValueError(f"Live supervisor {key}")
-    locks = data / "locks"
-    if not locks.is_dir():
-        raise ValueError("Missing reservations directory")
-    files = set()
-    for path in [*locks.rglob("*"), data / "tasks/lock"]:
-        info = path.stat()
-        dev = info.st_dev
-        files.add((os.major(dev), os.minor(dev), info.st_ino))
-    for line in Path("/proc/locks").read_text().splitlines():
-        major, minor, inode = line.replace("-> ", "").split()[5].split(":")
-        if (int(major, 16), int(minor, 16), int(inode)) in files:
-            raise ValueError("Active reservation or task lock")
+        raise ValueError("Cannot verify the installed CLI for SELFCARE")
+    result = subprocess.run(
+        ["few-chat2agent", "manual", "quiescence"],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    if result.returncode or result.stdout != "IDLE\n":
+        raise ValueError(
+            "Backend quiescence not verified: " + result.stderr.strip()[:500]
+        )
 
 
 def boot_id():
@@ -136,7 +114,7 @@ def format_duration(seconds: int) -> str:
 
 
 def timing(started):
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     elapsed = max(0, int((now - started).total_seconds()))
     return now.astimezone().strftime("%H:%M:%S"), format_duration(elapsed)
 
@@ -148,7 +126,13 @@ def snapshot(path):
         return None
     try:
         info = os.fstat(fd)
-        if not stat.S_ISREG(info.st_mode) or info.st_size > 512:
+        if (
+            not stat.S_ISREG(info.st_mode)
+            or info.st_size > 512
+            or info.st_uid != os.getuid()
+            or info.st_nlink != 1
+            or info.st_mode & 0o022
+        ):
             raise ValueError("Invalid marker file")
         raw = os.read(fd, 513).decode("ascii")
     finally:
@@ -160,10 +144,7 @@ def snapshot(path):
         raise ValueError("Malformed marker")
     owner, stamp, boot = match.groups()
     started = datetime.fromisoformat(stamp)
-    if (
-        started.utcoffset() != timezone.utc.utcoffset(None)
-        or str(UUID(boot)) != boot
-    ):
+    if started.utcoffset() != UTC.utcoffset(None) or str(UUID(boot)) != boot:
         raise ValueError("Invalid timestamp or boot ID")
     return info.st_dev, info.st_ino, raw, started, owner, boot
 
@@ -214,9 +195,20 @@ def transition(root, action, owner, no_edits=False):
     ):
         raise ValueError("Invalid action or --no-edits")
     data = root / "data"
-    fd = os.open(data, os.O_DIRECTORY | os.O_NOFOLLOW)
+    # The running service holds the data-directory namespace lock. Serialize
+    # marker transitions on the checkout instead.
+    fd = os.open(root, os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        info = data.lstat()
+        if (
+            root.resolve(strict=True) != root
+            or not os.path.samestat(os.fstat(fd), root.lstat())
+            or not stat.S_ISDIR(info.st_mode)
+            or info.st_uid != os.getuid()
+            or stat.S_IMODE(info.st_mode) != 0o700
+        ):
+            raise ValueError("Unsafe maintenance directory")
         path = data / "SELFCARE"
         current = snapshot(path)
         boot = boot_id()
@@ -226,10 +218,16 @@ def transition(root, action, owner, no_edits=False):
                 if current[-1] == boot:
                     raise ValueError("Maintenance already open")
                 release(path, current)
-            started = datetime.now(timezone.utc)
+            started = datetime.now(UTC)
             stamp = started.isoformat()
             raw = f"owner={owner}\nstarted_at={stamp}\nboot_id={boot}\n"
-            with path.open("x", encoding="ascii") as output:
+            with os.fdopen(
+                os.open(
+                    path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600
+                ),
+                "w",
+                encoding="ascii",
+            ) as output:
                 info = os.fstat(output.fileno())
                 output.write(raw)
             created = info.st_dev, info.st_ino, raw, started, owner, boot
@@ -291,5 +289,12 @@ if __name__ == "__main__":
             os.environ.get("FEW_CHAT2AGENT_CONVERSATION", ""),
             args.no_edits,
         )
-    except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+    except (
+        OSError,
+        ValueError,
+        KeyError,
+        TypeError,
+        AttributeError,
+        subprocess.SubprocessError,
+    ) as error:
         parser.exit(1, f"SELFCARE blocked: {error}\n")

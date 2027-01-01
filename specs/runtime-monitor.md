@@ -1,23 +1,31 @@
 # Read-only task monitor
 
-`few-chat2agent monitor` opens a local terminal UI. It reads the bound
-checkout's validated task registry and batch state. It has no daemon,
-independent task state, write authorization, cancellation, network interface
-or dependency on a conversational opt-in. Closing it only closes the view.
+`few-chat2agent monitor` opens a local terminal UI. It requests read-only
+snapshots from the bound control plane. It has no independent task state,
+write authorization, cancellation or opt-in dependency. Closing it only closes
+the view.
 
 The command requires an interactive terminal. Refresh about once per second
 and show keyboard actions in a fixed reverse-video footer spanning the full
-terminal width in both views, including any wrapped footer rows. In the monitor, keep the title,
-quota, warnings, active work and RECENT COMPLETIONS heading fixed. Only the
-history rows below that heading scroll vertically (Up/Down, PgUp/PgDn) and
-horizontally (Left/Right, four terminal columns per press). Use all available
-height below the heading; clamp both offsets to the current viewport and
-content bounds after refresh or resize. Show only applicable navigation:
-`←/→/↑/↓ Scroll` when both axes overflow, only the relevant arrows for one
-axis, and `PgUp/PgDn Page` only for vertical overflow. Hide navigation hints
-when neither axis overflows. If fixed content leaves no history space, show
-a resize hint rather than scrolling the fixed section. Keep prompt scrolling,
-wrapping and its footer unchanged.
+terminal width in both views, including any wrapped footer rows. In the monitor,
+keep the title, quota, warnings, ACTIVE heading, active work and RECENT
+COMPLETIONS heading vertically fixed. Only the history rows scroll vertically
+(Up/Down, PgUp/PgDn). One shared horizontal offset (Left/Right, four terminal
+columns per press) applies to active task/batch content rows and history rows,
+not the title, quota, warnings, section headings or footer. Compute horizontal
+overflow from both active and recent content; preserve full row text before
+viewport clipping. Use all available history height; clamp both offsets to
+the current viewport and content bounds after refresh or resize. Show a resize
+hint if fixed content leaves no history space.
+Show only applicable navigation, in this order: `←/→/↑/↓ Scroll` when both
+axes overflow, the relevant arrows for one axis, and `PgUp/PgDn Page` only
+when vertical scrolling is available. Append `R Redraw | P Prompt | Q Quit`
+in that exact order. The prompt view wraps to the available width and supports
+vertical navigation only if its wrapped content overflows. Its footer uses
+the same conditional vertical navigation prefix followed by
+`R Redraw | Esc/P Monitor | C Copy | Q Quit`. Hide navigation hints when
+the respective view does not overflow; do not remove keyboard functionality
+needed on small terminals.
 R forces a full terminal repaint and fresh read in either view without changing
 the selected view, scroll position or copy feedback; recover display corruption
 from asynchronous broadcasts.
@@ -39,84 +47,143 @@ terminal does not acknowledge clipboard acceptance; manual selection remains
 available when OSC 52 is unsupported. Clear feedback after five seconds using
 a monotonic timer, restart the delay for each copy attempt, and clear it
 immediately when leaving the prompt view.
-Set a compact terminal title, for example `💻08:32:45 🤖2 🕒82% 📅98%`, using
-the same snapshot: latest confirmed completion time within 24 hours (all
-outcomes) in local HH:MM:SS format or `--:--:--` if unavailable, active work
-count, and the remaining 5-hour and weekly quota percentages when available.
-Count retained unfinished registry tasks as broadcasts do after pruning:
-include individual batch workers and standalone tasks exactly once, never
-count a batch supervisor or pending manifest entry as an additional task.
-Show `🤖?` if the registry is unavailable.
-Show the two quota icons in emoji presentation, 5-hour first, omitting each
-unavailable window independently. Use the same last-known percentages as the
-monitor body, without a freshness marker in the title; snapshot age and reset
-information remain in the body. Legacy batch update times may determine
-eligibility but never supply a completion time. Update the
-title only when it changes and restore the previous title on exit where
-supported. Title operations are best-effort and must not affect the view.
-Request terminal focus reporting while the view is open and disable it on
-exit. Only a confirmed focus-loss report arms an ephemeral notice. Prefix a
-confirmed completion time with `💻` (omit the symbol when no completion is known). A newly confirmed completion after that loss replaces
-`💻` with `🔔︎` immediately before the time;
-the next focus-gain report clears it. All outcomes qualify. Do not infer
-focus loss from startup or absent reports, or use legacy update times as
-completion evidence. No notification state is persisted or sent to the
-engine. Terminals without reporting continue to show the ordinary title.
+
+## Terminal title contract
+
+Read the global configuration's `monitor.title` once at monitor startup.
+The four strict boolean options `enabled`, `completions`, `working` and
+`quota` independently default to true. Missing nested keys use defaults;
+invalid types and unknown keys are rejected by the normal configuration loader.
+These are client presentation preferences, not frozen execution/recovery
+settings. Never modify the configuration automatically or add a CLI switch.
+
+The title consists solely of enabled, available segments in this order, joined
+by one ASCII space, without leading/trailing whitespace:
+
+- `🔔N` for a strictly positive unread completion count; absent at zero.
+- `🤖N` for the same verified active count as the monitor, or `🤖?` if unavailable.
+  Batch summaries add no workers.
+- The available quota segments, 5-hour `🕒82%` first and weekly `📅98%` second,
+  independently omitted when unavailable; retain last-known percentages.
+  Engine-specific quota segments continue to follow the normalized quota view.
+
+Exact examples: `🤖1 📅96%`, `🔔3 🤖2 📅94%`, `🔔1 🤖0`,
+`🤖?`. No time, clock placeholder, desktop icon, separator or additional label.
+If disabled or no segment is visible, preserve/restore the original title;
+never write an empty title. The monitor body is unaffected by any option.
+Update only when the text changes and restore the original title on exit
+where supported. Title operations are best-effort.
+
+Request terminal focus reporting only when enabled and completions is true;
+disable it on exit if requested. No focus reporting or title OSC/save/restore
+sequences when enabled is false. Clipboard OSC 52 and prompt interaction
+remain available independently. When completions is false, no unread tracking
+or focus reporting; other segments remain independently configurable.
+
+Only a confirmed focus-loss report arms the initially zero, ephemeral unread
+count. Count every newly observed confirmed standalone task/manual notice or
+settled batch with a real completion timestamp strictly after that first loss.
+All outcomes qualify. Never count intermediate batch children, active rows,
+unknown completion times, legacy update times or historical completions.
+Count distinct completion occurrences, including separate rows sharing a
+timestamp and indistinguishable projected rows with multiplicity. Deduplicate
+across repeated snapshots, reorderings, missing/temporarily unavailable data
+and refreshes. Do not lose or increment the accumulated count on repeated
+focus-loss reports. Reset the count and tracking on confirmed focus gain;
+a new loss starts a new interval. Never infer focus loss at startup or from
+absent reports. Count only observed authoritative completions, not inferred
+events missed outside the visible history window; no replay, durable state,
+new persistent events, polling endpoint or server-side counter. Preserve the
+existing API projection contract where possible. Terminals without focus
+reporting continue to show the other enabled segments.
+
 When a verified quota snapshot is available, show a cyan CODEX USAGE section
 before active work. Use the same quota formatting,
 window labels, remaining percentages and reset countdowns as broadcast
-reminders. Show only relative age on the Usage snapshot line, without a local
-timestamp or freshness/status suffix. Unlike broadcasts, retain the last known
+reminders. The snapshot heading is exactly `⏳ Usage snapshot: 17m ago` (example):
+one space after the hourglass and colon, relative age with only its largest
+nonzero unit, truncated without rounding (`0s` for zero), no local timestamp,
+freshness/status suffix or additional marker. Preserve two-unit duration
+formatting for reset countdowns and broadcast reminders.
+Use the identical template for fresh, stale and expired snapshots; retain the
+internal status and all existing broadcast reminder semantics. Unlike broadcasts, retain the last known
 percentages for stale or expired snapshots. For an elapsed reset show that it has elapsed, not an estimated
 current percentage or a negative countdown. Read only the existing atomically
 published quota cache for the effective Codex home. No session scan, collection,
 cache mutation, network access or new lock; hide the section if metrics are
 unavailable. Revalidate on each refresh.
 Display active work and recent completions, each combining standalone tasks
-(including manual/inline work) and batches. Use icons and
-status colors where supported, with a monochrome fallback. Do not duplicate
-the title counter in the ACTIVE heading. Display real local completion date
-and time when available, without relative completion age for tasks or batches.
+(including manual/inline work) and batches.
+For project path display only, replace the current user's home directory
+prefix at a complete path-component boundary with `~/` in both sections,
+for standalone tasks and each project in a batch inventory. The home
+directory itself is `~`. Preserve outside-home paths, relative labels,
+prompt text and canonical API/persisted paths unchanged. Do not resolve
+symbolic links or shorten other users' home directories. Use icons and status
+colors where supported, with a monochrome fallback. Do not duplicate the
+title counter in the ACTIVE heading. Display real local completion date and
+time when available, without relative completion age for tasks or batches.
 Prefix standalone task execution durations with `⌛`; show `✓` for success
 and `✗` for failure, retaining other outcome labels and colors.
 Size history columns to the actual mode, outcome and duration/count values
 rather than reserved fixed widths. Keep one row per completion (plus existing
-unconfirmed evidence notes); show the full bounded inventory label without
-additional truncation, accessible by horizontal scrolling, and all eligible
-history without a fixed row-count cap.
+unconfirmed evidence notes), accessible by horizontal scrolling, and all
+eligible history without a fixed row-count cap.
+
+### Work row display
+
+Do not show task prompts, notice labels or prompt-unavailable placeholders in
+ACTIVE or RECENT COMPLETIONS, for standalone tasks or batches. Keep one row
+per active standalone task and two rows per active batch (heading and progress).
+Keep completion rows and their existing evidence notes. Preserve the full
+project inventory, horizontal scrolling, status, quota, ordering, counts and
+the separate P refresh-prompt view. Stored prompts and notification/broadcast
+labels are unchanged.
+
 Show manual/inline work only as individual task rows. Do not infer global
 ChatGPT activity, idleness or the conversation's inline notification setting.
 
-The registry retains confirmed completions (including standalone/manual) with
-finish time, technical exit code and presentation outcome for 24 hours.
-History does not count as active and never admits, cancels or resumes a task.
-Use existing scope and identity protections. Uncertain tasks are not treated
-as finished or age-pruned. Batch children are associated with their batch
-independently of conversation scope and are represented by batch state.
+The service projects committed tasks, batches and notices through
+`GET /v1/monitor` as `few-chat2agent.monitor` v2. Retain the existing optional prompt fields
+in the API projection; the local monitor does not render them. Do not change
+admission, frozen manifests, persisted history, database schema or
+task/notification contracts. A failed request or incompatible
+snapshot yields an unavailable view without a file fallback. Derive selected
+prompts from the committed frozen manifest and task identity/order in the same
+snapshot as status. Do not scan other provider sessions, expose credentials, conversation or
+registry tokens, or fetch missing prompt material. Respect the existing
+bounded transport contract: do not make an otherwise valid monitor snapshot
+unavailable because optional full-prompt payloads exceed its response budget.
+If necessary, provide an explicit per-row unavailable indication rather
+than silently shortening a prompt or raising an unbounded response. No new
+persistent state or background collection.
+The 24-hour window limits visibility. It does not expire records. Manual
+notices without completion leave the active view after 24 hours. An
+unverified unfinished agent notice appears as unknown. Batch children
+contribute to their batch summary without separate task rows.
 
 For each active batch display a bar and `[current/done/max]`: running workers,
 confirmed terminal rows (including aborted, blocked and skipped), and total
 manifest tasks. Pending and unknown rows do not count as done. Do not display
-a global result while a supervisor lock is held, a worker is running, or
-supervisor activity cannot be verified. Obtain lock evidence read-only, before
-and after reading the batch report; do not acquire a lock. A pending batch
-without live work may be resumable and does not have a final status. Use
-existing batch result precedence when stabilized, not a second DAG scheduler.
+a global result while execution is active, a worker is running or
+supervisor activity cannot be verified. Use service evidence. A pending batch remains under scheduler control and has no final status.
+Use the service projection for result precedence.
 Recent settled batches and standalone completions share the 24-hour display
-window. Use the persisted execution finish time for settled batches; older
-batches without it show an unknown date, using directory update time only for
-ordering and eligibility. Durable batch receipts are not pruned by the monitor. Incompatible batch
-versions are silently ignored by the monitor and excluded from active work and
-completion counts; do not migrate or interpret their receipts.
-Uncertain or unfinished batches remain visible independently of this window.
-A settled UNKNOWN batch belongs to recent completions when its supervisor is
-verified inactive and no workers are running; explicitly label its execution evidence as
-unconfirmed, without treating it as a failure or a success. Preserve the
-existing retention, counts, timestamp and outcome precedence.
+window. Use the persisted completion time. Unfinished batches remain visible
+without a final result. The title and read-only status share the snapshot's
+active count. Count each verified running worker once, including quota waits,
+each verified unfinished provider notice and each visible unfinished manual
+notice. A missing functional receipt does not establish activity. Pending,
+terminal and unknown rows contribute zero, including prior-boot executions
+and unverified provider notices. Keep unknown executions protected and report
+unconfirmed evidence. Invalid batch evidence makes the count unavailable.
+The monitor never acknowledges,
+prunes or repairs records.
 
-A snapshot is a best-effort view with independently read registry and batch
-records, not an atomic transaction across projects. Report unavailable
+The service reads the task and batch projection in one short transaction.
+Live process observations can change after the snapshot. Report unavailable
 evidence rather than interpreting it as an idle worker or successful result.
-Show bounded labels, not raw prompts, conversation or registry tokens.
-The monitor does not alter notification settings; visual broadcasts and the
-terminal bell are separate runtime preferences.
+Keep notification and broadcast previews bounded. Do not
+expose conversation or registry tokens. The monitor does not alter
+notification settings; visual broadcasts and the terminal bell are separate
+runtime preferences.

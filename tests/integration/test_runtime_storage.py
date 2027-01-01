@@ -6,14 +6,14 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from fixture_bundle import prepare_bundle, public_command
+from fixture_bundle import prepare_bundle
 from isolated_tests import require_isolation
 
 
 class RuntimeStorageTests(unittest.TestCase):
     def test_separate_checkouts_share_one_durable_account_binding(self):
         require_isolation()
-        from few_chat2agent.system.runtime_storage import BINDING, UNCLAIMED
+        from few_chat2agent.shared.runtime_storage import BINDING, UNCLAIMED
 
         with tempfile.TemporaryDirectory(prefix="storage fixtures ") as temporary:
             root = Path(temporary)
@@ -25,9 +25,33 @@ class RuntimeStorageTests(unittest.TestCase):
                 environments.append(dict(os.environ, HOME=str(home)))
             binding = Path("/tmp/home") / BINDING
 
-            def invoke(index, *args):
+            # Manual dispatch is disabled. Exercise the same ownership boundary
+            # directly in separate editable interpreters with distinct HOME values.
+            probe = """
+import sys
+from few_chat2agent.shared.bundle import bundle_root
+from few_chat2agent.shared.runtime_storage import data_root
+
+try:
+    print(data_root(bundle_root(), write=sys.argv[1] == "claim"))
+except ValueError as error:
+    print(error, file=sys.stderr)
+    sys.exit(2)
+"""
+
+            def command(index, action):
+                return [
+                    str(checkouts[index] / ".venv/bin/python"),
+                    "-I",
+                    "-B",
+                    "-c",
+                    probe,
+                    action,
+                ]
+
+            def invoke(index, action):
                 return subprocess.run(
-                    public_command(checkouts[index], "manual", *args),
+                    command(index, action),
                     cwd=root,
                     env=environments[index],
                     capture_output=True,
@@ -41,7 +65,7 @@ class RuntimeStorageTests(unittest.TestCase):
             self.assertEqual(binding.read_bytes(), UNCLAIMED)
             with (
                 subprocess.Popen(
-                    public_command(checkouts[0], "manual", "start", "project", "first"),
+                    command(0, "claim"),
                     cwd=root,
                     env=environments[0],
                     stdout=subprocess.PIPE,
@@ -49,9 +73,7 @@ class RuntimeStorageTests(unittest.TestCase):
                     text=True,
                 ) as first,
                 subprocess.Popen(
-                    public_command(
-                        checkouts[1], "manual", "start", "project", "second"
-                    ),
+                    command(1, "claim"),
                     cwd=root,
                     env=environments[1],
                     stdout=subprocess.PIPE,
@@ -64,14 +86,16 @@ class RuntimeStorageTests(unittest.TestCase):
             self.assertCountEqual(codes, [0, 2], responses)
             owner = codes.index(0)
             other = 1 - owner
-            token = responses[owner][0].strip()
+            self.assertEqual(
+                responses[owner][0].strip(), str(checkouts[owner] / "data")
+            )
             self.assertFalse((checkouts[other] / "data").exists())
             original = binding.read_bytes()
-            self.assertIn("1 active tasks", invoke(owner, "status").stdout)
+            self.assertEqual(invoke(owner, "status").stdout, responses[owner][0])
             self.assertEqual(invoke(other, "status").returncode, 2)
-            self.assertEqual(invoke(owner, "end", token, "0").returncode, 0)
+            self.assertEqual(invoke(owner, "claim").returncode, 0)
             self.assertEqual(binding.read_bytes(), original)
             binding.write_bytes(b"incomplete ownership")
             self.assertEqual(invoke(owner, "status").returncode, 2)
-            self.assertEqual(invoke(owner, "start", "project", "refuse").returncode, 2)
+            self.assertEqual(invoke(owner, "claim").returncode, 2)
             self.assertEqual(binding.read_bytes(), b"incomplete ownership")

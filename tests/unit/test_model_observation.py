@@ -3,18 +3,16 @@
 import io
 import json
 import unittest
-from contextlib import contextmanager, nullcontext
+from contextlib import nullcontext
 from datetime import UTC, datetime
 from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from few_chat2agent.config import handoff_config as config
-from few_chat2agent.coordination import task_registry
-from few_chat2agent.integrations.codex import codex_notice, codex_sessions
-from few_chat2agent.integrations.codex.quota_evidence import capture_row
-from few_chat2agent.orchestration.tasks import run_codex
-from few_chat2agent.persistence.task_result import RunResult
+from few_chat2agent.worker.engines import handoff_config as config
+from few_chat2agent.worker.engines.codex import backend as codex_backend
+from few_chat2agent.worker.engines.codex import codex_notice, codex_sessions
+from few_chat2agent.worker.engines.codex import settings as codex_settings
+from few_chat2agent.worker.engines.codex.quota_evidence import capture_row
 
 SESSION = "01234567-89ab-4def-8123-0123456789ab"
 OTHER = "01234567-89ab-4def-8123-0123456789ac"
@@ -109,36 +107,54 @@ class ModelObservationTests(unittest.TestCase):
             result, {"model": "native-model", "model_reasoning_effort": None}
         )
 
-    def test_completion_requires_fresh_launch_and_no_retry(self):
-        metadata = Path("/fixture/metadata")
-        project = Path("/fixture")
-        with (
-            patch.object(run_codex, "fresh_observation", return_value=MODEL) as observe,
-            patch.object(run_codex, "read_text", return_value=str(STARTED)),
-            patch.object(Path, "exists", autospec=True, return_value=False) as exists,
+    def test_supervisor_observes_only_confirmed_fresh_launch(self):
+        from few_chat2agent.shared.contracts.task_result import RunResult
+        from few_chat2agent.worker import supervisor
+
+        for requested, retry, capture_failed, confirmed in (
+            (None, False, False, True),
+            (SESSION, False, False, True),
+            (None, True, False, True),
+            (None, False, True, True),
+            (None, False, False, False),
         ):
-            self.assertEqual(
-                run_codex.completed_observation(metadata, project, None, False), MODEL
+            worker = Mock(return_value=0)
+            worker.job = {"requested_session": requested}
+            worker.session = SESSION
+            worker.execution_id = 1
+            worker.directory = Path("/fixture")
+            worker.project = Path("/fixture/project")
+            worker.backend = codex_backend
+            worker.settings = config.Settings()
+            worker.prompt.return_value = b"fixture"
+            worker.report.return_value = "running"
+            result = RunResult(
+                "codex", 0, process_exit=0, capture_failed=capture_failed
             )
-            observe.assert_called_once_with(metadata, project, STARTED)
-            observe.reset_mock()
-            self.assertEqual(
-                run_codex.completed_observation(metadata, project, SESSION, False), {}
-            )
-            self.assertEqual(
-                run_codex.completed_observation(metadata, project, None, True), {}
-            )
-            for filename in ("resume-metadata", "capture-error"):
-                exists.side_effect = lambda path, name=filename: path.name == name
-                self.assertEqual(
-                    run_codex.completed_observation(metadata, project, None, False), {}
+            with (
+                patch.object(Path, "open", return_value=io.BytesIO()),
+                patch.object(Path, "touch"),
+                patch.object(supervisor, "checked_execution", return_value=result),
+                patch.object(supervisor.time, "time", return_value=STARTED),
+                patch.object(
+                    codex_backend.session, "confirmed_session", return_value=confirmed
+                ),
+                patch.object(
+                    codex_backend.model_catalog, "fresh_observation", return_value=MODEL
+                ) as observe,
+            ):
+                supervisor.Supervisor.execute(worker, [], {}, retry)
+            if confirmed and not capture_failed and not requested and not retry:
+                observe.assert_called_once_with(
+                    worker.directory / "metadata", worker.project, STARTED, resume=None
                 )
-            observe.assert_not_called()
+            else:
+                observe.assert_not_called()
 
     def test_resumed_turn_never_reads_first_turn(self):
-        with patch.object(run_codex.quota_recovery, "capture_evidence") as capture:
+        with patch.object(codex_backend.quota_evidence, "capture_evidence") as capture:
             self.assertEqual(
-                run_codex.fresh_observation(
+                codex_backend.model_catalog.fresh_observation(
                     Path("/fixture/metadata"), Path("/fixture"), STARTED, resume=SESSION
                 ),
                 {},
@@ -190,72 +206,15 @@ class ModelObservationTests(unittest.TestCase):
                         "agents": {"codex": options},
                     }
                 )
-                record = config.model_record(settings, observation)
-                self.assertTrue(config.valid_model_record(record))
-                self.assertEqual(config.model_summary(record), expected)
+                record = codex_settings.model_record(settings, observation)
+                self.assertTrue(codex_settings.valid_model_record(record))
+                self.assertEqual(codex_settings.model_summary(record), expected)
                 self.assertEqual(record["model"]["observed"], observation.get("model"))
                 if observation:
                     self.assertEqual(
                         record["model"]["observed_source"],
                         "session turn_context (first turn)",
                     )
-
-    def test_wait_uses_fresh_observation_but_resume_does_not_infer(self):
-        settings = config.validate(
-            {
-                "type": "few-chat2agent.config",
-                "version": 2,
-                "agents": {"codex": {"model": None, "model_reasoning_effort": None}},
-            }
-        )
-        project = Path("/fixture")
-        metadata = project / "metadata"
-        original = RunResult("codex", 1, process_exit=1)
-
-        def wait(token, reset, cancelled, notify, prepare):
-            notify("Waiting for Codex quota", "WAIT", 0)
-            return "waiting"
-
-        with (
-            patch.object(run_codex.os, "open", return_value=42),
-            patch.object(run_codex.os, "fdopen", return_value=io.StringIO()),
-            patch.object(run_codex, "execute", side_effect=[original, original]),
-            patch.object(run_codex, "descendants_quiescent", return_value=True),
-            patch.object(run_codex, "quota_resume_command", return_value=[]),
-            patch.object(run_codex, "confirmed_session", return_value=True),
-            patch.object(run_codex, "fresh_observation", return_value=MODEL),
-            patch.object(
-                run_codex.quota_recovery,
-                "recovery",
-                return_value=(SESSION, SimpleNamespace(label="5h")),
-            ),
-            patch.object(run_codex.quota_recovery, "wait", side_effect=wait),
-            patch.object(task_registry, "deliver") as deliver,
-        ):
-            run_codex._run_attempts(
-                [],
-                project,
-                {},
-                project / "task",
-                metadata,
-                lambda: 0,
-                None,
-                Mock(),
-                (),
-                None,
-                "a" * 32,
-                None,
-                None,
-                Mock(),
-                Mock(),
-                settings,
-            )
-        waiting, resuming = [call.args[0] for call in deliver.call_args_list]
-        self.assertIn("model: gpt-6.2-sol (medium, native)", waiting)
-        self.assertIn("model: native default", resuming)
-        for message in (waiting, resuming):
-            self.assertEqual(message.count("model:"), 1)
-            self.assertEqual(message.count("WARNING"), 1)
 
     def test_unscoped_capture_fields_do_not_infer_native_model(self):
         raw = json.dumps(capture_row(session=SESSION)).encode() + b"\n"
@@ -268,41 +227,3 @@ class ModelObservationTests(unittest.TestCase):
                 [f"session: {SESSION}"],
             )
             legacy.assert_not_called()
-
-    def test_end_and_error_have_one_model_before_tokens_and_session(self):
-        token = "a" * 32
-        raw = b"".join(
-            json.dumps(capture_row(**fields)).encode() + b"\n"
-            for fields in ({"tokens": 1025}, {"session": SESSION})
-        )
-        for code, marker in ((0, "✅ END"), (7, "❌ ERROR")):
-            state = {token: dict(mode="Codex", started=100, project="fixture")}
-
-            @contextmanager
-            def transition(*args):
-                yield None, state
-
-            notify = Mock()
-            with (
-                patch.object(task_registry, "transition", transition),
-                patch.object(task_registry, "save"),
-                patch.object(task_registry, "refresh_quota", return_value=()),
-                patch.object(task_registry.time, "time", return_value=105),
-                patch("builtins.open", return_value=io.BytesIO(raw)),
-                patch.object(codex_sessions, "session_parameters") as legacy,
-            ):
-                task_registry.end(
-                    token,
-                    code,
-                    metadata=Path("/fixture/metadata"),
-                    notify=notify,
-                    model_record=config.model_record(config.Settings(), MODEL),
-                )
-                legacy.assert_not_called()
-            message = notify.call_args.args[0]
-            self.assertIn(marker, message)
-            self.assertEqual(message.count("model:"), 1)
-            self.assertIn(
-                f"model: gpt-6.2-sol (medium) | tokens: 1,025 | session: {SESSION}",
-                message,
-            )

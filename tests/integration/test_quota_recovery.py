@@ -1,34 +1,25 @@
-"""Offline coverage for quota evidence and the interruptible wait."""
+"""Offline coverage for native quota evidence."""
 
 import io
 import json
-import os
-import shlex
-import signal
 import tempfile
 import unittest
-from contextlib import ExitStack, redirect_stderr, redirect_stdout
+from contextlib import ExitStack, redirect_stdout
 from datetime import UTC, datetime
 from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import patch
 
 from isolated_tests import require_isolation
 
-from few_chat2agent.cli import task_registry_cli
-from few_chat2agent.coordination import task_registry
-from few_chat2agent.integrations.codex import codex_notice, quota_evidence
-from few_chat2agent.orchestration.recovery import quota_recovery
-from few_chat2agent.orchestration.tasks import run_codex
-from few_chat2agent.persistence.batch_state import RunResult
-from few_chat2agent.system.bundle import public_command
+from few_chat2agent.worker.engines.codex import codex_notice, quota_evidence
+from few_chat2agent.worker.engines.codex.quota_evidence import QuotaReset
 
 SESSION = "12345678-1234-1234-1234-123456789abc"
 NOW = 1800000000
 
 
 def reset(at, minutes=300):
-    return quota_recovery.QuotaReset(((minutes, at),))
+    return QuotaReset(((minutes, at),))
 
 
 def limits(now, delay=30):
@@ -46,7 +37,7 @@ class QuotaRecoveryTests(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
-        from few_chat2agent.system import runtime_context
+        from few_chat2agent.shared import runtime as runtime_context
 
         patcher = patch.object(runtime_context, "bundle_root", return_value=self.root)
         patcher.start()
@@ -114,7 +105,7 @@ class QuotaRecoveryTests(unittest.TestCase):
             check(dict(terminal, rate_limits=windows)),
             (
                 SESSION,
-                quota_recovery.QuotaReset(((300, NOW + 30), (10080, NOW + 86400))),
+                QuotaReset(((300, NOW + 30), (10080, NOW + 86400))),
             ),
         )
         windows["primary"]["used_percent"] = 80
@@ -318,7 +309,7 @@ class QuotaRecoveryTests(unittest.TestCase):
             [start, event(NOW - 3, "token_count", rate_limits=weekly), *rows[2:]],
             (
                 SESSION,
-                quota_recovery.QuotaReset(((300, NOW + 30), (10080, NOW + 86400))),
+                QuotaReset(((300, NOW + 30), (10080, NOW + 86400))),
             ),
         )
 
@@ -414,37 +405,6 @@ class QuotaRecoveryTests(unittest.TestCase):
                 )
                 self.assertEqual(diagnostics, [reason])
 
-    def test_inspection_reports_quota_refusal_before_fixture_cleanup(self):
-        reason = "rollout I/O budget exceeded"
-        (self.root / "quota-refusal").write_text(reason)
-        (self.root / "status").write_text("19\n")
-        stderr = io.StringIO()
-        with (
-            patch.object(
-                run_codex.subprocess, "run", return_value=SimpleNamespace(returncode=0)
-            ) as fake,
-            redirect_stderr(stderr),
-            redirect_stdout(io.StringIO()),
-        ):
-            status = run_codex.inspect(
-                "fake-tmux",
-                self.root,
-                "fixture",
-                self.root,
-                [],
-                True,
-                {},
-                lambda: 0,
-                None,
-                None,
-                None,
-                run_codex.handoff_config.Settings(),
-            )
-        self.assertEqual(status, 19)
-        self.assertEqual(fake.call_count, 2)
-        (self.root / "quota-refusal").unlink()
-        self.assertEqual(stderr.getvalue(), f"Codex quota recovery refused: {reason}\n")
-
     def test_capture_rejects_truncated_and_inconsistent_streams(self):
         path = self.root / "metadata"
         thread = json.dumps(dict(type="thread.started", thread_id=SESSION)) + "\n"
@@ -533,282 +493,3 @@ class QuotaRecoveryTests(unittest.TestCase):
             )
         )
         self.assertEqual(diagnostics, ["invalid capture metadata or rollout"])
-
-    def test_wait_adapts_and_claims_at_reset_plus_sixty(self):
-        token = task_registry.start("project", "test", pid=os.getpid())
-        clock = [NOW]
-        times = []
-        notices = []
-
-        def sleep(seconds):
-            clock[0] += seconds
-
-        def notify(message, phase, code):
-            self.assertEqual((phase, code), ("WAIT", 0))
-            times.append(clock[0] - NOW)
-            notices.append(message)
-
-        fixture_clock = SimpleNamespace(
-            time=lambda: clock[0], monotonic=lambda: clock[0], sleep=sleep
-        )
-        state = quota_recovery.wait(
-            token,
-            reset(NOW + 12005 - 60),
-            lambda: 0,
-            notify,
-            lambda: self.assertEqual(clock[0] - NOW, 12005),
-            clock=fixture_clock,
-        )
-        self.assertEqual(state, "waiting")
-        self.assertEqual(times[:5], [0, 3600, 5400, 7200, 8405])
-        self.assertEqual(times[-2:], [11405, 11705])
-        self.assertIn("1h 20m remaining", notices[3])
-        self.assertIn("5m remaining", notices[-1])
-        self.assertEqual(len(notices), len(times))
-        self.assertIn("cancel-quota-wait " + token, notices[0])
-        self.assertIsNone(task_registry.quota_wait(token, cancel=True))
-
-    def test_weekly_wait_broadcast_cadence_and_two_unit_format(self):
-        token = "fixture"
-        elapsed = 0
-        total = 3 * 86400 + 12 * 3600
-        broadcasts = []
-        phase = None
-
-        def sleep(seconds):
-            nonlocal elapsed
-            elapsed += seconds
-
-        def begin(task):
-            nonlocal phase
-            self.assertEqual(task, token)
-            phase = "waiting"
-
-        def claim(task, *, claim=False):
-            nonlocal phase
-            previous = phase
-            if claim:
-                phase = None
-            return previous
-
-        def notify(message, kind, code):
-            self.assertEqual((kind, code), ("WAIT", 0))
-            self.assertIn("7-day quota", message)
-            broadcasts.append((elapsed, message))
-
-        clock = SimpleNamespace(
-            time=lambda: NOW + elapsed, monotonic=lambda: elapsed, sleep=sleep
-        )
-        with (
-            patch.object(quota_recovery, "time", clock),
-            patch.object(task_registry, "begin_quota_wait", begin),
-            patch.object(task_registry, "quota_wait", claim),
-        ):
-            state = quota_recovery.wait(
-                token,
-                reset(NOW + total - 60, 10080),
-                lambda: 0,
-                notify,
-                lambda: self.assertEqual(elapsed, total),
-            )
-        self.assertEqual(state, "waiting")
-        self.assertIsNone(phase)
-        self.assertIn("3d 12h remaining", broadcasts[0][1])
-        remaining = [total - when for when, _ in broadcasts]
-        self.assertEqual(
-            remaining,
-            [
-                302400,
-                259200,
-                216000,
-                172800,
-                129600,
-                86400,
-                75600,
-                64800,
-                54000,
-                43200,
-                32400,
-                21600,
-                18000,
-                14400,
-                10800,
-                7200,
-                5400,
-                3600,
-                3000,
-                2400,
-                1800,
-                1500,
-                1200,
-                900,
-                600,
-                300,
-            ],
-        )
-        self.assertEqual(len(set(remaining)), len(remaining))
-
-    def test_cancellation_during_periodic_broadcast_prevents_resume(self):
-        token = task_registry.start("project", "test", pid=os.getpid())
-        clock = [NOW]
-        notices = []
-
-        def sleep(seconds):
-            clock[0] += seconds
-
-        def notify(message, phase, code):
-            self.assertEqual((phase, code), ("WAIT", 0))
-            notices.append(message)
-            if len(notices) == 2:
-                self.assertEqual(
-                    task_registry.quota_wait(token, cancel=True), "waiting"
-                )
-
-        fake = SimpleNamespace(
-            time=lambda: clock[0], monotonic=lambda: clock[0], sleep=sleep
-        )
-        with patch.object(quota_recovery, "time", fake):
-            state = quota_recovery.wait(
-                token, reset(NOW + 900, 10080), lambda: 0, notify, self.fail
-            )
-        self.assertEqual(state, "cancelled")
-        self.assertLess(clock[0], NOW + 960)
-        self.assertEqual(len(notices), 2)
-        self.assertIsNone(task_registry.quota_wait(token, claim=True))
-
-    def test_restart_cannot_claim_old_wait(self):
-        token = task_registry.start("project", "test", pid=os.getpid(), supervised=True)
-        task_registry.begin_quota_wait(token)
-        with task_registry.locked_registry(write=False) as (_, state):
-            self.assertEqual(state[token]["quota_wait"], "waiting")
-            self.assertNotIn("deadline", state[token])
-            self.assertNotIn("reset", state[token])
-        # A new worker identity (including a changed boot ID) invalidates the marker.
-        with patch.object(task_registry, "identity", return_value=["new boot", "1"]):
-            self.assertIsNone(task_registry.quota_wait(token, claim=True))
-            self.assertEqual(task_registry.cancel_all_quota_waits(), 0)
-            with self.assertRaises(task_registry.UnknownTask):
-                task_registry.begin_quota_wait(token)
-
-    def test_cancellation_wins_at_launch_gate_and_never_targets_an_active_task(self):
-        token = task_registry.start("project", "test", pid=os.getpid())
-        other = task_registry.start("project", "other", pid=os.getpid())
-
-        def prepare():
-            self.assertIsNone(task_registry.quota_wait(other, cancel=True))
-            self.assertEqual(task_registry.quota_wait(token, cancel=True), "waiting")
-
-        with patch.object(quota_recovery.time, "time", return_value=NOW):
-            state = quota_recovery.wait(
-                token, reset(NOW - 60), lambda: 0, lambda *args: None, prepare
-            )
-        self.assertEqual(state, "cancelled")
-        self.assertIsNone(task_registry.quota_wait(token, cancel=True))
-
-    def test_cancel_all_cli_only_marks_live_pending_retries(self):
-        first = task_registry.start("project", "first", pid=os.getpid())
-        second = task_registry.start("project", "second", pid=os.getpid())
-        individual = task_registry.start("project", "individual", pid=os.getpid())
-        claimed = task_registry.start("project", "claimed", pid=os.getpid())
-        stale = task_registry.start("project", "stale", pid=os.getpid())
-        manual = task_registry.start("project", "manual")
-        for token in (first, second, individual, claimed, stale):
-            task_registry.begin_quota_wait(token)
-        self.assertEqual(task_registry.quota_wait(claimed, claim=True), "waiting")
-        with task_registry.locked_registry(write=True) as (directory, state):
-            state[stale]["identity"][0] = "expired boot"
-            task_registry.save(directory, state)
-
-        output = io.StringIO()
-        with redirect_stdout(output):
-            self.assertEqual(task_registry_cli.main([individual], cancel=True), 0)
-            self.assertEqual(task_registry_cli.main(["--all"], cancel=True), 0)
-            self.assertEqual(task_registry_cli.main(["--all"], cancel=True), 0)
-        self.assertEqual(
-            output.getvalue().splitlines(),
-            [
-                f"Quota wait cancellation requested for task {individual}",
-                "Pending quota retry cancellations requested: 2",
-                "No pending automatic quota retries.",
-            ],
-        )
-        self.assertEqual(task_registry.quota_wait(first, claim=True), "cancelled")
-        self.assertEqual(task_registry.quota_wait(second, claim=True), "cancelled")
-        self.assertEqual(task_registry.quota_wait(individual, claim=True), "cancelled")
-        with task_registry.locked_registry(write=False) as (_, state):
-            self.assertNotIn("quota_wait", state[claimed])
-            self.assertEqual(state[stale]["quota_wait"], "waiting")
-            self.assertNotIn("quota_wait", state[manual])
-
-    def test_cancel_all_at_launch_gate_blocks_retry(self):
-        token = task_registry.start("project", "test", pid=os.getpid())
-
-        def prepare():
-            self.assertEqual(task_registry.cancel_all_quota_waits(), 1)
-
-        with patch.object(quota_recovery.time, "time", return_value=NOW):
-            state = quota_recovery.wait(
-                token, reset(NOW - 60), lambda: 0, lambda *args: None, prepare
-            )
-        self.assertEqual(state, "cancelled")
-
-    def test_cancel_cli_help_and_empty_registry(self):
-        output = io.StringIO()
-        with redirect_stdout(output):
-            self.assertEqual(task_registry_cli.main(["--help"], cancel=True), 0)
-            self.assertEqual(task_registry_cli.main(["--all"], cancel=True), 0)
-        self.assertIn(
-            "Example: " + shlex.join(public_command("cancel-quota-wait", "--all")),
-            output.getvalue(),
-        )
-        self.assertIn("No pending automatic quota retries.", output.getvalue())
-
-    def test_signal_cancels_wait_before_launch_and_clears_its_state(self):
-        token = task_registry.start("project", "test", pid=os.getpid())
-        number = 0
-
-        def notify(*args):
-            nonlocal number
-            number = signal.SIGINT
-
-        with patch.object(quota_recovery.time, "time", return_value=NOW):
-            state = quota_recovery.wait(
-                token, reset(NOW + 30), lambda: number, notify, self.fail
-            )
-        self.assertIsNone(state)
-        self.assertIsNone(task_registry.quota_wait(token, cancel=True))
-
-    def test_recovery_never_waits_after_success_capture_failure_or_unsafe_cleanup(self):
-        for result, quiescent in (
-            (RunResult("codex", 0, process_exit=0), True),
-            (RunResult("codex", 19, process_exit=19, capture_failed=True), True),
-            (RunResult("codex", 19, process_exit=19), False),
-            (run_codex.cancelled_result(signal.SIGINT), True),
-        ):
-            with ExitStack() as stack:
-                execute = stack.enter_context(
-                    patch.object(run_codex, "execute", return_value=result)
-                )
-                stack.enter_context(
-                    patch.object(
-                        run_codex, "descendants_quiescent", return_value=quiescent
-                    )
-                )
-                stack.enter_context(
-                    patch.object(
-                        quota_recovery, "recovery", return_value=(SESSION, reset(NOW))
-                    )
-                )
-                wait = stack.enter_context(patch.object(quota_recovery, "wait"))
-                observed = run_codex.execute_with_quota_recovery(
-                    ["codex", "exec", "--json", "-"],
-                    self.root,
-                    {},
-                    self.root / "input",
-                    self.root / "metadata",
-                    lambda: 0,
-                    token="task",
-                )
-            self.assertEqual(observed, result)
-            execute.assert_called_once()
-            wait.assert_not_called()

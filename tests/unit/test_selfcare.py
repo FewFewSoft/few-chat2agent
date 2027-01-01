@@ -1,5 +1,4 @@
 import fcntl
-import json
 import os
 import runpy
 import tempfile
@@ -17,20 +16,28 @@ class SelfcareTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
         self.data = self.root / "data"
-        (self.data / "tasks").mkdir(parents=True)
-        (self.data / "locks").mkdir()
-        (self.data / "tasks/lock").touch()
-        self.registry = self.data / "tasks/tasks.json"
-        self.registry.write_text(
-            json.dumps(
-                {"type": "few-chat2agent.task-registry", "version": 1, "tasks": {}}
-            )
+        self.data.mkdir(mode=0o700)
+        self.executable = self.root / "few-chat2agent"
+        self.executable.touch(mode=0o700)
+        self.environment = patch.dict(
+            os.environ,
+            {
+                "FEW_CHAT2AGENT_CHECKOUT": str(self.root),
+                "FEW_CHAT2AGENT_EXECUTABLE": str(self.executable),
+            },
         )
+        self.environment.start()
+        self.addCleanup(self.environment.stop)
         self.marker = self.data / "SELFCARE"
         self.owner = "a" * 32
         self.call = runpy.run_path(str(SCRIPT))["transition"]
         self.messages = []
         self.env = self.call.__globals__
+        self.env["shutil"] = Mock()
+        self.env["shutil"].which.return_value = str(self.executable)
+        self.env["subprocess"] = Mock()
+        self.probe = self.env["subprocess"].run
+        self.probe.return_value = Mock(returncode=0, stdout="IDLE\n", stderr="")
         self.env["broadcast"] = lambda msg: self.messages.append(
             (self.marker.exists(), msg)
         )
@@ -38,35 +45,24 @@ class SelfcareTests(unittest.TestCase):
     def begin(self):
         self.call(self.root, "begin", self.owner)
 
-    def fresh_data(self):
-        self.registry.unlink()
-        (self.data / "tasks/lock").unlink()
-        (self.data / "tasks").rmdir()
-        (self.data / "locks").rmdir()
-
-    def test_fresh_runtime_after_purge(self):
-        self.fresh_data()
-        (self.data / "model-catalog.json").touch()
-        (self.data / "manifests").mkdir()
+    def test_verified_probe_only(self):
         self.begin()
         self.call(self.root, "check", self.owner)
         self.call(self.root, "end", self.owner)
+        self.assertEqual(self.probe.call_count, 4)
+        self.assertEqual(
+            self.probe.call_args.args[0], ["few-chat2agent", "manual", "quiescence"]
+        )
         self.assertEqual([present for present, _ in self.messages], [True, False])
 
-    def test_fresh_runtime_with_coordination_evidence_is_not_idle(self):
-        self.fresh_data()
-        for name in ("batches", "tasks", "locks"):
-            with self.subTest(name=name):
-                path = self.data / name
-                path.mkdir()
-                with self.assertRaises((OSError, ValueError)):
-                    self.begin()
-                path.rmdir()
-        (self.data / "model-catalog.json").symlink_to(self.root / "somewhere")
-        with self.assertRaises(ValueError):
+    def test_data_directory_lock_is_not_marker_lock(self):
+        fd = os.open(self.data, os.O_DIRECTORY)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
             self.begin()
-        self.assertFalse(self.marker.exists())
-        self.assertFalse(self.messages)
+            self.call(self.root, "end", self.owner)
+        finally:
+            os.close(fd)
 
     def test_global_window(self):
         self.begin()
@@ -93,20 +89,23 @@ class SelfcareTests(unittest.TestCase):
         self.assertIn("refresh the currently active opt-ins", message.splitlines()[-1])
 
     def test_busy_or_uncertain(self):
-        for task in [{"finished": None}, {"finished": 1, "uncertain": True}]:
-            registry = json.loads(self.registry.read_text())
-            registry["tasks"] = {"test": task}
-            self.registry.write_text(json.dumps(registry))
+        for code, output in [(1, ""), (0, "unknown\n"), (0, "IDLE\nextra")]:
+            self.probe.return_value = Mock(
+                returncode=code, stdout=output, stderr="busy"
+            )
             with self.assertRaises(ValueError):
                 self.begin()
         self.assertFalse(self.marker.exists())
         self.assertFalse(self.messages)
 
-    def test_reservation(self):
-        with (self.data / "locks/test.active").open("w") as lock:
-            fcntl.flock(lock, fcntl.LOCK_SH)
-            with self.assertRaises(ValueError):
+    def test_marker_transition_lock(self):
+        fd = os.open(self.root, os.O_DIRECTORY)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            with self.assertRaises(OSError):
                 self.begin()
+        finally:
+            os.close(fd)
         self.assertFalse(self.messages)
 
     def test_race(self):
@@ -130,7 +129,7 @@ class SelfcareTests(unittest.TestCase):
             self.begin()
         self.assertEqual(self.marker.read_text(), "invalid")
         self.marker.unlink()
-        self.marker.symlink_to(self.registry)
+        self.marker.symlink_to(self.executable)
         with self.assertRaises(OSError):
             self.begin()
         self.assertTrue(self.marker.is_symlink())
@@ -150,10 +149,11 @@ class SelfcareTests(unittest.TestCase):
         self.assertEqual(self.marker.read_text(), "changed")
         self.assertEqual(len(self.messages), 1)
 
-    def test_bad_registry(self):
-        self.registry.write_text("{")
+    def test_cli_identity_mismatch(self):
+        self.env["shutil"].which.return_value = None
         with self.assertRaises(ValueError):
             self.begin()
+        self.probe.assert_not_called()
         self.assertFalse(self.marker.exists())
 
     def test_terminal_filter_and_partial_write(self):
@@ -241,7 +241,9 @@ class SelfcareTests(unittest.TestCase):
             self.assertEqual(self.env["timing"](ended)[1], "0s")
 
     def test_duration_matches_tasks(self):
-        source = SCRIPT.parents[2] / "src/few_chat2agent/notifications/duration.py"
+        source = (
+            SCRIPT.parents[2] / "src/few_chat2agent/shared/notifications/duration.py"
+        )
         reference = runpy.run_path(str(source))["format_duration"]
         for seconds in (0, 1, 60, 205, 3601, 3661, 90061):
             self.assertEqual(self.env["format_duration"](seconds), reference(seconds))

@@ -1,13 +1,11 @@
 """Static package checks and public CLI checks in a disposable namespace."""
 
 import ast
-import json
 import os
 import subprocess
 import sys
 import tempfile
 import unittest
-from datetime import UTC, datetime
 from pathlib import Path
 
 from fixture_bundle import prepare_bundle, public_command
@@ -46,20 +44,26 @@ class PackageTests(unittest.TestCase):
         self.assertFalse((ROOT / "convention/version.txt").exists())
 
     def test_public_commands(self):
-        self.assertEqual(self.scripts, {"few-chat2agent": "few_chat2agent.cli:main"})
+        self.assertEqual(
+            self.scripts, {"few-chat2agent": "few_chat2agent.dispatch:main"}
+        )
         directory = ROOT / "src/few_chat2agent"
         self.assertEqual(self.backend["build-backend"], "uv_build")
-        tree = ast.parse((directory / "cli/__init__.py").read_text())
-        groups = next(
-            ast.literal_eval(node.value)
+        tree = ast.parse((directory / "dispatch.py").read_text())
+        registry = next(
+            node.value
             for node in tree.body
-            if isinstance(node, ast.Assign) and node.targets[0].id == "COMMAND_GROUPS"
+            if isinstance(node, ast.Assign) and node.targets[0].id == "REGISTRY"
         )
-        commands = [command for group in groups.values() for command in group]
+        commands = [
+            ast.literal_eval(key) for group in registry.values for key in group.keys
+        ]
         self.assertEqual(len(commands), len(set(commands)))
         self.assertEqual(
             set(commands),
             {
+                "serve",
+                "agent",
                 "run",
                 "batch",
                 "tasks",
@@ -69,6 +73,8 @@ class PackageTests(unittest.TestCase):
                 "cancel-quota-wait",
                 "models",
                 "setup",
+                "start",
+                "stop",
                 "uninstall",
                 "requirements",
                 "banner",
@@ -85,8 +91,8 @@ class PackageTests(unittest.TestCase):
         self.assertFalse(list((ROOT / "convention").rglob("*.sh")))
         self.assertFalse((ROOT / "convention" / "internal").exists())
         resources = {
-            "few_chat2agent.integrations.codex": ["env.sh"],
-            "few_chat2agent.integrations.desktop_commander": ["env.sh"],
+            "few_chat2agent.worker.engines.codex": ["env.sh"],
+            "few_chat2agent.bridges.desktop_commander": ["env.sh"],
         }
         for package in resources:
             self.assertTrue(
@@ -95,6 +101,50 @@ class PackageTests(unittest.TestCase):
         self.assertFalse((ROOT / "release.sh").exists())
         self.assertTrue((ROOT / "convention/FOUNDATION.md").is_file())
         self.assertTrue(list((ROOT / "convention/opt-ins").glob("*.md")))
+
+    def test_installed_resources_and_revision(self):
+        from importlib.resources import files
+
+        from alembic.script import ScriptDirectory
+
+        from few_chat2agent.server.persistence import migrations
+        from few_chat2agent.shared.bundle import application_fingerprint, bundle_root
+
+        self.assertEqual(bundle_root(), ROOT)
+        self.assertRegex(application_fingerprint(), r"^[0-9a-f]{64}$")
+        for package in (
+            "few_chat2agent.worker.engines.codex",
+            "few_chat2agent.bridges.desktop_commander",
+        ):
+            self.assertTrue(files(package).joinpath("env.sh").is_file())
+        scripts = ScriptDirectory.from_config(migrations.configuration())
+        head = migrations.current_head(scripts)
+        self.assertEqual(scripts.get_bases(), [head])
+        self.assertEqual(scripts.get_revision(head).module.revision, head)
+        self.assertEqual(
+            Path(scripts.get_revision(head).path).name, f"{head}_initial_schema.py"
+        )
+
+    def test_retired_batch_worker_refuses_file_dispatch(self):
+        with tempfile.TemporaryDirectory() as root:
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    "-I",
+                    "-B",
+                    "-m",
+                    "few_chat2agent.worker.retired_batch",
+                    "--v2-worker",
+                    root,
+                ],
+                cwd=root,
+                capture_output=True,
+                text=True,
+                timeout=5,
+            )
+            self.assertEqual(result.returncode, 2, result.stderr)
+            self.assertIn("control plane", result.stderr)
+            self.assertEqual(list(Path(root).iterdir()), [])
 
     def test_internal_dependencies(self):
         root = ROOT / "src/few_chat2agent"
@@ -110,7 +160,9 @@ class PackageTests(unittest.TestCase):
                 for name in names:
                     self.assertIn(
                         name.split(".")[0],
-                        {"few_chat2agent"} | sys.stdlib_module_names,
+                        {"few_chat2agent", "starlette"}
+                        | {item.split(">")[0] for item in self.project["dependencies"]}
+                        | sys.stdlib_module_names,
                         path,
                     )
 
@@ -141,63 +193,73 @@ class PackageTests(unittest.TestCase):
                 for dependency in dependencies:
                     if dependency in modules and dependency != name:
                         graph[name].add(dependency)
-                    own_layer = name.split(".")[1:2]
-                    target = dependency.split(".")[1:2]
-                    if dependency.startswith("few_chat2agent.") and own_layer not in (
-                        ["cli"],
-                        ["orchestration"],
-                        ["__main__"],
+                    if not dependency.startswith("few_chat2agent."):
+                        continue
+                    own_layer = name.split(".")[1]
+                    target = dependency.split(".")[1]
+                    if own_layer == "dispatch":
+                        self.assertIn(
+                            dependency,
+                            {
+                                "few_chat2agent.client.cli.entrypoints",
+                                "few_chat2agent.client.cli.help_text",
+                                "few_chat2agent.shared.bundle",
+                                "few_chat2agent.shared.runtime",
+                                "few_chat2agent.deployment.cli",
+                                "few_chat2agent.server.cli",
+                                "few_chat2agent.bridges.cli",
+                            },
+                            (name, dependency),
+                        )
+                    if (
+                        name.startswith("few_chat2agent.server.api.")
+                        and target == "server"
                     ):
                         self.assertNotIn(
-                            target, (["cli"], ["orchestration"]), (name, dependency)
+                            dependency,
+                            (
+                                "few_chat2agent.server.cli",
+                                "few_chat2agent.server.service",
+                            ),
+                            (name, dependency),
+                        )
+                        if name.startswith("few_chat2agent.server.api.routes."):
+                            self.assertNotEqual(
+                                dependency, "few_chat2agent.server.api.application"
+                            )
+                    if own_layer == "shared":
+                        self.assertEqual(target, "shared", (name, dependency))
+                    if own_layer in ("client", "worker"):
+                        self.assertNotEqual(target, "server", (name, dependency))
+                    if own_layer == "worker" and target == "client":
+                        self.assertEqual(
+                            dependency,
+                            "few_chat2agent.client.transport",
+                            (name, dependency),
+                        )
+                    if own_layer == "server":
+                        self.assertNotIn(
+                            target,
+                            ("client", "deployment", "dispatch"),
+                            (name, dependency),
+                        )
+                        if target == "worker":
+                            self.assertTrue(
+                                dependency.startswith("few_chat2agent.worker.engines."),
+                                (name, dependency),
+                            )
+                    if name.startswith("few_chat2agent.client.cli."):
+                        self.assertNotIn(
+                            target, ("deployment", "dispatch"), (name, dependency)
                         )
         TopologicalSorter(graph).prepare()
 
 
 class PublicCliTests(unittest.TestCase):
     def exercise_public_commands(self, root, command, env, config_root):
+        env["FEW_CHAT2AGENT_CONVERSATION"] = "a" * 32
         project = root / "project with spaces"
         project.mkdir()
-        (config_root / "conf").mkdir()
-        (config_root / "conf/few-chat2agent.jsonc").write_text(
-            json.dumps(
-                {
-                    "type": "few-chat2agent.config",
-                    "version": 2,
-                    "orchestration": {"live_inspect": False},
-                    "agents": {"codex": {"capture_metadata": False}},
-                    "notifications": {"broadcast": {"show_quota": False}},
-                }
-            )
-        )
-        nvm = root / "nvm"
-        nvm.mkdir()
-        (nvm / "nvm.sh").write_text("export NVM_FIXTURE=yes\ncd /\nset -- discarded\n")
-        bun = root / "bun/bin"
-        bun.mkdir(parents=True)
-        executable = bun / "codex"
-        executable.write_text(
-            "#!/usr/bin/python3\n"
-            "import os, pathlib, sys\n"
-            'assert os.environ["NVM_FIXTURE"] == "yes"\n'
-            'pathlib.Path("received").write_text(sys.stdin.read())\n'
-            'pathlib.Path("parent").write_text(str(os.getppid()))\n'
-            'pathlib.Path("supervisor-parent").write_text(pathlib.Path(f"/proc/{os.getppid()}/stat").read_text().rsplit(")", 1)[1].split()[1])\n'
-            "sys.exit(7)\n"
-        )
-        executable.chmod(0o700)
-        git = bun / "git"
-        git.write_text("#!/bin/sh\nexit 1\n")
-        git.chmod(0o700)
-        env.update(
-            UV_OFFLINE="1",
-            UV_PYTHON_DOWNLOADS="never",
-            UV_NO_CONFIG="1",
-            UV_CACHE_DIR=str(root / "uv-cache"),
-            NVM_DIR=str(nvm),
-            BUN_INSTALL=str(bun.parent),
-            FEW_CHAT2AGENT_CONVERSATION="a" * 32,
-        )
 
         def invoke(*args):
             return subprocess.run(
@@ -224,69 +286,30 @@ class PublicCliTests(unittest.TestCase):
         self.assertEqual(invoke("models", "banner").returncode, 2)
         self.assertEqual(invoke("notify", "--cancel-quota-wait", "--all").returncode, 2)
         self.assertEqual(invoke("batch", "--help").returncode, 0)
-        self.assertEqual(
-            json.loads(invoke("tasks", project.name, "list").stdout),
-            {"type": "few-chat2agent.task-list", "version": 1, "tasks": []},
-        )
-        for mode in ("manual", "notify"):
-            started = invoke(mode, "start", "fixture", "literal $()")
-            self.assertEqual(started.returncode, 0, started.stderr)
-            token = started.stdout.strip()
-            self.assertRegex(token, r"^[0-9a-f]{32}$")
-            self.assertEqual(invoke(mode, "end", token, "0").returncode, 0)
-        self.assertEqual(invoke("cancel-quota-wait", "--all").returncode, 0)
-        self.assertEqual(invoke("models", "status").returncode, 0)
-
-        prompt = 'literal quote " and \n$(touch injected) \\ backslash'
-        task_file = root / "task file"
-        task_file.write_text(prompt)
-        self.assertEqual(invoke("run", project.name, task_file.name).returncode, 2)
-        for args in (("--task", prompt), ("--task-file", task_file.name)):
-            with subprocess.Popen(
-                [*command, "run", project.name, *args],
-                cwd=root,
-                env=env,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True,
-            ) as child:
-                output, error = child.communicate(timeout=10)
-                self.assertEqual(child.returncode, 7, error)
-                self.assertIn("FEW_CHAT2AGENT_EXIT_CODE=7", output)
-                self.assertEqual((project / "parent").read_text(), str(child.pid))
-                self.assertEqual(
-                    (project / "supervisor-parent").read_text(), str(os.getpid())
-                )
-            self.assertTrue((project / "received").read_text().startswith(prompt))
-            self.assertFalse((root / "injected").exists())
-            self.assertFalse((project / "injected").exists())
-
-        manifest = root / "manifest with spaces.json"
-        manifest.write_text(
-            json.dumps(
-                {
-                    "type": "few-chat2agent.batch-manifest",
-                    "version": 2,
-                    "tasks": [
-                        {"id": "fixture", "project": project.name, "prompt": prompt}
-                    ],
-                }
-            )
-        )
-        batch = invoke("batch", "run", manifest.name)
-        self.assertEqual(batch.returncode, 7, batch.stderr)
-        self.assertIn("BATCH_ID=", batch.stdout)
-        self.assertTrue((project / "received").read_text().startswith(prompt))
+        for args in (
+            ("tasks", project.name, "list"),
+            ("manual", "status"),
+            ("notify", "start", "fixture", "literal $()"),
+            ("cancel-quota-wait", "--all"),
+            ("models", "status"),
+            ("run", project.name, "--task", "literal $()"),
+        ):
+            result = invoke(*args)
+            self.assertEqual(result.returncode, 2, result.stderr)
+            self.assertIn("unavailable", result.stderr)
+        self.assertFalse((config_root / "data/tasks").exists())
 
     def test_installed_toolchain_dispatch(self):
         require_isolation()
-        from types import SimpleNamespace
         from unittest.mock import patch
 
-        from few_chat2agent import cli
-        from few_chat2agent.integrations.codex import env as codex_env
-        from few_chat2agent.integrations.desktop_commander import env as desktop_env
-        from few_chat2agent.system import check_requirements
+        from few_chat2agent import dispatch as cli
+        from few_chat2agent.bridges.desktop_commander import env as desktop_env
+        from few_chat2agent.client.cli import run
+        from few_chat2agent.deployment import requirements as check_requirements
+        from few_chat2agent.worker.engines import handoff_config
+        from few_chat2agent.worker.engines.codex import backend
+        from few_chat2agent.worker.engines.codex import env as codex_env
 
         for integration in (codex_env, desktop_env):
             resource = Path(integration.__file__).with_name("env.sh")
@@ -318,36 +341,51 @@ class PublicCliTests(unittest.TestCase):
                     check_requirements, "main", return_value=19
                 ) as requirements:
                     self.assertEqual(cli.main(["requirements", "service"]), 19)
-                    requirements.assert_called_once_with("service", toolchain_ok=False)
+                    requirements.assert_called_once_with(
+                        "service", toolchain_ok=False, codex=True, desktop=True
+                    )
 
                 (nvm / "nvm.sh").write_text(
                     "export NVM_FIXTURE=yes\ncd /\nset -- discarded\n"
                 )
-                for command, args in (
-                    ("run", ["project with spaces", "--task", "literal $()"]),
-                    ("batch", ["run", "manifest with spaces.json"]),
+
+                def check_environment():
+                    self.assertEqual(Path.cwd(), root)
+                    self.assertEqual(os.environ["PWD"], str(root))
+                    self.assertEqual(os.environ["OLDPWD"], str(calling_dir))
+                    self.assertEqual(os.environ["NVM_FIXTURE"], "yes")
+
+                settings = handoff_config.Settings()
+                args = ["project with spaces", "--task", "literal $()"]
+                os.environ.pop("NVM_FIXTURE", None)
+                with (
+                    patch.object(handoff_config, "load", return_value=settings),
+                    patch.object(
+                        run,
+                        "task_input",
+                        return_value=(
+                            (root, None, b"literal $()", "work", False),
+                            {},
+                            ["/"],
+                        ),
+                    ) as parse,
+                    patch.object(run, "Client"),
+                    patch.object(run, "wait", return_value=23),
                 ):
-                    os.environ.pop("NVM_FIXTURE", None)
-
-                    def run(received):
-                        self.assertEqual(received, args)
-                        self.assertEqual(Path.cwd(), root)
-                        self.assertEqual(os.environ["PWD"], str(root))
-                        self.assertEqual(os.environ["OLDPWD"], str(calling_dir))
-                        self.assertEqual(os.environ["NVM_FIXTURE"], "yes")
-                        return 23
-
-                    with patch.dict(
-                        sys.modules,
-                        {f"few_chat2agent.cli.{command}": SimpleNamespace(main=run)},
-                    ):
-                        self.assertEqual(cli.main([command, *args]), 23)
+                    self.assertEqual(cli.main(["run", *args]), 23)
+                    parse.assert_called_once_with(args, settings=settings)
+                    self.assertNotIn("NVM_FIXTURE", os.environ)
+                os.environ.pop("NVM_FIXTURE", None)
+                backend.prepare_environment()
+                check_environment()
                 os.environ.pop("NVM_FIXTURE", None)
                 with patch.object(
                     check_requirements, "main", return_value=17
                 ) as requirements:
                     self.assertEqual(cli.main(["requirements", "tools"]), 17)
-                    requirements.assert_called_once_with("tools")
+                    requirements.assert_called_once_with(
+                        "tools", toolchain_ok=True, codex=True, desktop=True
+                    )
                 self.assertEqual(os.environ["NVM_FIXTURE"], "yes")
 
                 (nvm / "nvm.sh").write_text(
@@ -361,12 +399,37 @@ class PublicCliTests(unittest.TestCase):
                         check_requirements, "main", return_value=0
                     ) as requirements:
                         self.assertEqual(cli.main(["requirements", profile]), 0)
-                        requirements.assert_called_once_with(profile)
+                        requirements.assert_called_once_with(
+                            profile, toolchain_ok=True, codex=True, desktop=True
+                        )
                     self.assertEqual(os.environ["NVM_BIN"], "/fixture/node")
                     self.assertEqual(
                         os.environ["PATH"].split(":")[:2],
                         ["/fixture/node", str(root / "bun/bin")],
                     )
+
+    def test_global_information_defers_operational_imports(self):
+        require_isolation()
+        code = """
+import sys
+from few_chat2agent import dispatch
+for args in (["--help"], ["--version"]):
+    if dispatch.main(args) != 0:
+        raise SystemExit(1)
+    forbidden = ("few_chat2agent.bridges", "few_chat2agent.worker",
+                 "few_chat2agent.deployment", "few_chat2agent.server",
+                 "fastapi", "uvicorn", "sqlite3", "alembic", "sqlalchemy")
+    loaded = [name for name in sys.modules if name.startswith(forbidden)]
+    if loaded:
+        raise SystemExit(str(loaded))
+"""
+        result = subprocess.run(
+            [sys.executable, "-I", "-B", "-c", code],
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_installed_help_for_all_commands(self):
         require_isolation()
@@ -386,6 +449,8 @@ class PublicCliTests(unittest.TestCase):
                 ("cancel-quota-wait",),
                 ("models",),
                 ("setup",),
+                ("start",),
+                ("stop",),
                 ("uninstall",),
                 ("requirements",),
                 ("banner",),
@@ -419,13 +484,13 @@ class PublicCliTests(unittest.TestCase):
         require_isolation()
         from unittest.mock import patch
 
-        from few_chat2agent.system import bundle
+        from few_chat2agent.shared import bundle
 
         with tempfile.TemporaryDirectory() as name:
             root = Path(name)
             with patch.object(bundle.sys, "prefix", str(root)):
                 with self.assertRaisesRegex(ValueError, "uv tool install --editable ."):
-                    bundle.public_command("setup", "--preview")
+                    bundle.public_command("setup", "--dry-run")
             self.assertFalse((root / ".venv").exists())
 
     def test_direct_command_does_not_create_environment(self):
@@ -450,84 +515,9 @@ class PublicCliTests(unittest.TestCase):
         result = subprocess.run(
             command, cwd="/tmp", env=env, capture_output=True, text=True, timeout=5
         )
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("0 active tasks", result.stdout)
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("Control plane unavailable", result.stderr)
         self.assertFalse((ROOT / "data/tasks").exists())
-
-    def test_models_refresh_public_entry_point(self):
-        require_isolation()
-        with tempfile.TemporaryDirectory(prefix="public-cli-") as name:
-            root = Path(name)
-            prepare_bundle(root)
-            for entry in ("home", "codex", "conf"):
-                (root / entry).mkdir(mode=0o700)
-            (root / "conf/few-chat2agent.jsonc").write_text(
-                json.dumps(
-                    {
-                        "type": "few-chat2agent.config",
-                        "version": 2,
-                        "agents": {"codex": {"model": "fixture-model"}},
-                    }
-                )
-            )
-            source = root / "codex/models_cache.json"
-            source.write_text(
-                json.dumps(
-                    {
-                        "fetched_at": datetime.now(UTC).isoformat(),
-                        "client_version": "0.169.0",
-                        "models": [
-                            {
-                                "slug": "fixture-model",
-                                "visibility": "list",
-                                "supported_reasoning_levels": [{"effort": "medium"}],
-                                "default_reasoning_level": "medium",
-                            }
-                        ],
-                    }
-                )
-            )
-            env = dict(
-                os.environ,
-                HOME=str(root / "home"),
-                CODEX_HOME=str(root / "codex"),
-                UV_OFFLINE="1",
-                UV_NO_CONFIG="1",
-                UV_PYTHON_DOWNLOADS="never",
-                UV_CACHE_DIR=str(root / "cache"),
-            )
-            command = public_command(root, "models")
-
-            def invoke(action):
-                return subprocess.run(
-                    [*command, action],
-                    cwd=root,
-                    env=env,
-                    capture_output=True,
-                    text=True,
-                    timeout=5,
-                )
-
-            refreshed = invoke("refresh")
-            self.assertEqual(refreshed.returncode, 0, refreshed.stderr)
-            self.assertIn(
-                "Model: fixture-model (conf/few-chat2agent.jsonc)", refreshed.stdout
-            )
-            self.assertIn("Codex models_cache.json", refreshed.stdout)
-            self.assertIn(
-                "fixture-model: medium; default effort: medium", refreshed.stdout
-            )
-            snapshot = root / "data/model-catalog.json"
-            before = snapshot.read_bytes()
-            source.write_text("{")
-            failed = invoke("refresh")
-            self.assertEqual(failed.returncode, 1)
-            self.assertIn("refresh unavailable", failed.stderr)
-            self.assertEqual(failed.stdout, refreshed.stdout)
-            self.assertEqual(snapshot.read_bytes(), before)
-            status = invoke("status")
-            self.assertEqual(status.returncode, 0, status.stderr)
-            self.assertEqual(status.stdout, refreshed.stdout)
 
 
 if __name__ == "__main__":

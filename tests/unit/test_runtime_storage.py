@@ -9,14 +9,14 @@ from threading import Barrier
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from few_chat2agent.system import runtime_context, runtime_storage
-
-ROOT = Path(__file__).resolve().parents[2]
+from few_chat2agent.shared import runtime as runtime_context
+from few_chat2agent.shared import runtime_storage
+from few_chat2agent.worker.engines import handoff_config
 
 
 class RuntimeStorageTests(unittest.TestCase):
     def setUp(self):
-        fixture = Path(self.enterContext(tempfile.TemporaryDirectory(dir=ROOT)))
+        fixture = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         self.home = fixture / "account"
         self.first = fixture / "first"
         self.second = fixture / "second"
@@ -33,6 +33,17 @@ class RuntimeStorageTests(unittest.TestCase):
         self.binding.write_bytes(runtime_storage.UNCLAIMED)
         self.binding.chmod(0o600)
 
+    def test_null_only_binding_is_distinct_and_cannot_be_reclassified(self):
+        data = runtime_storage.data_root(self.first, write=True, null_only=True)
+        before = self.binding.read_bytes()
+        self.assertEqual(runtime_storage.data_root(self.first), data)
+        self.assertEqual(runtime_storage.data_root(self.first, null_only=True), data)
+        with self.assertRaisesRegex(ValueError, "setup --null-only"):
+            runtime_storage.data_root(self.first, write=True, null_only=False)
+        with self.assertRaises(ValueError):
+            runtime_storage.data_root(self.second, null_only=True)
+        self.assertEqual(self.binding.read_bytes(), before)
+
     def test_read_only_and_conflicting_checkout(self):
         self.assertEqual(runtime_storage.data_root(self.first), self.first / "data")
         self.assertEqual(self.binding.read_bytes(), runtime_storage.UNCLAIMED)
@@ -45,6 +56,63 @@ class RuntimeStorageTests(unittest.TestCase):
                 runtime_storage.data_root(self.second, write=write)
         self.assertFalse((self.second / "data").exists())
         self.assertEqual(self.binding.read_bytes(), before)
+
+    def test_explicit_instance_preserves_checkout_and_commissioning(self):
+        with (
+            patch.object(runtime_context, "bundle_root", return_value=self.first),
+            patch.dict(os.environ, {runtime_context.RUNTIME_ROOT: str(self.second)}),
+        ):
+            conf = self.second / "conf"
+            conf.mkdir(mode=0o700)
+            (conf / "few-chat2agent.jsonc").write_text(
+                '{"type":"few-chat2agent.config","version":2,'
+                '"history":{"retention_reviewed_days":12}}'
+            )
+            self.assertEqual(handoff_config.load().history.retention_reviewed_days, 12)
+            with self.assertRaisesRegex(ValueError, "commissioned"):
+                runtime_context.coordination_path("data")
+            self.assertFalse((self.second / "data").exists())
+            data = runtime_context.commission_setup(lambda: True)
+            self.assertEqual(data, self.second / "data")
+            self.assertEqual(runtime_context.coordination_path("tmp"), data / "tmp")
+            self.assertEqual(self.binding.read_bytes(), runtime_storage.UNCLAIMED)
+            self.assertFalse((self.first / "data").exists())
+            with self.assertRaises(ValueError):
+                runtime_context.worker_environment(self.first / "data")
+            with patch.object(runtime_context, "bundle_root", return_value=self.home):
+                with self.assertRaisesRegex(ValueError, "Conflicting"):
+                    runtime_context.coordination_path("data")
+            data.rename(self.second / "previous")
+            data.mkdir(mode=0o700)
+            with self.assertRaisesRegex(ValueError, "Conflicting"):
+                runtime_context.coordination_path("data")
+
+    def test_invalid_override_never_falls_back(self):
+        link = self.second / "alias"
+        link.symlink_to(self.first)
+        file = self.second / "file"
+        file.touch()
+        self.second.chmod(0o755)
+        for value in (
+            "",
+            "relative",
+            "/",
+            str(file),
+            str(link),
+            str(self.second),
+            str(self.first / "missing"),
+            f"{self.first}/../first",
+        ):
+            with (
+                self.subTest(value=value),
+                patch.dict(os.environ, {runtime_context.RUNTIME_ROOT: value}),
+                patch.object(runtime_context, "bundle_root", return_value=self.first),
+            ):
+                for name in ("conf", "data"):
+                    with self.assertRaises(ValueError):
+                        runtime_context.coordination_path(name, write=True)
+        self.assertEqual(self.binding.read_bytes(), runtime_storage.UNCLAIMED)
+        self.assertFalse((self.first / "data").exists())
 
     def test_simultaneous_claims(self):
         ready = Barrier(2)
@@ -67,6 +135,8 @@ class RuntimeStorageTests(unittest.TestCase):
         data = runtime_storage.data_root(self.first, write=True)
         (data / "locks").mkdir(mode=0o700)
         self.binding.unlink()
+        with self.assertRaisesRegex(ValueError, "ownership missing for existing data"):
+            runtime_storage.data_root(self.first)
         with self.assertRaises(ValueError):
             runtime_storage.data_root(self.first, write=True)
         self.assertFalse(self.binding.exists())
@@ -97,11 +167,11 @@ class RuntimeStorageTests(unittest.TestCase):
             patch.object(runtime_context, "bundle_root", return_value=self.first),
             patch.object(runtime_context, "bind", return_value=None),
         ):
+            for retired in ("tasks", "locks", "batches"):
+                with self.assertRaises(ValueError):
+                    runtime_context.coordination_path(retired, write=True)
             for name in (
-                "batches",
                 "manifests",
-                "locks",
-                "tasks",
                 "tmp",
                 "desktop-commander",
             ):

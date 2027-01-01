@@ -40,7 +40,11 @@ copy. Delegated maintenance cannot change `convention/`, `AGENTS.md` or
 `README.md`; integration is separately approved. These are conversational
 restrictions, not new runtime permissions or CLI commands. The active checkout
 remains inadmissible as a coding-agent target.
-The public CLI calls packaged application services. Human bootstrap commands
+The [local control plane](core-control-plane.md) governs operational state.
+The sole executable exposes explicit foreground `serve`. Operational commands
+use a shared private Unix socket client and fail clearly if the service is
+unavailable. Help, version, local result schema and validation, and suitable
+offline administration remain local. Human bootstrap commands
 prepare the bridge and SSH reminder without automatic Python dependency syncing.
 
 ![Architecture](../architecture.svg)
@@ -50,7 +54,7 @@ See [Handoff security](runtime-handoff.md#remote-boundaries-and-security), [Boot
 [BATCH contract](runtime-batch-execution.md) covers DAG scheduling and shared resource
 coordination with the direct runner.
 
-The persistent bridge is directly supervised by systemd and updates one local npm installation before startup. Both maintenance and launch select NVM’s default Node.js version. The scoped [Task Manager](runtime-emergency-abort.md) coordinates cancellation with task admission and recovery.
+The persistent bridge is directly supervised by systemd. The default Desktop Commander bridge updates one local npm installation before startup and selects NVM’s default Node.js version. The [Null bridge](setup-bootstrap.md#bridge-selection) runs locally without these steps. The scoped [Task Manager](runtime-emergency-abort.md) coordinates cancellation with task admission and recovery.
 
 ## Product identity
 
@@ -59,8 +63,8 @@ The persistent bridge is directly supervised by systemd and updates one local np
 - Python module: `few_chat2agent`.
 - Sole public CLI: `few-chat2agent` (no alias or compatibility layer).
 - Application-specific technical prefix: `FEW_CHAT2AGENT_`.
-- Initial version: `1.0.0`; every product-specific JSON/JSONC format starts at
-  version 1, evolves independently and carries a type identifier.
+- Initial version: `1.0.0`. Product-specific JSON/JSONC contracts evolve
+  independently and carry a type identifier and strict integer version.
 - License: Apache 2.0; preserve existing copyright notices.
 - Description: The missing link between AI chatbots and coding agents.
 - Slogan: Why choose one when both work better together?
@@ -110,21 +114,35 @@ their responsibilities):
 src/few_chat2agent/
     __init__.py
     __main__.py
-    cli/
-    config/
-    orchestration/
-        tasks/
-        batch/
-        recovery/
-    coordination/
-    persistence/
-    integrations/
-        codex/
-            env.sh
+    dispatch.py
+    client/
+        cli/
+        transport.py
+        banner.py
+        monitor.py
+    server/
+        api/
+            application.py
+            routes/
+        orchestration/
+        coordination/
+        persistence/
+            migrations/
+        service.py
+    worker/
+        supervisor.py
+        execution.py
+        engines/
+            codex/
+            null/
+    bridges/
         desktop_commander/
-            env.sh
-    system/
-    notifications/
+        null/
+    shared/
+        contracts/
+        config/
+        runtime.py
+    deployment/
 convention/
     FOUNDATION.md
     opt-ins/
@@ -135,40 +153,85 @@ tests/
     integration/
 ```
 
-- CLI: parse and validate public arguments and call application services; no
-  business rules or direct state access. Retain subcommands run, batch, tasks,
-  manual, notify, cancel-quota-wait and models status|refresh.
-- Configuration: typed model structured by sections, application defaults,
-  loading and strict validation; no access to services or CLI.
-- Orchestration: task lifecycle, DAG, execution/resumption and cancellation,
-  decisions and functional results; subdomains cooperate via explicit contracts.
-  Batch and direct runners share the same task service. Business logic does not
-  depend on native Codex JSON formats.
-- Coordination: admission, resource identities, reservations, slots, durable
-  protections and quiescence policy. Persistence: safe reading, validation and
-  writing of state, registries, manifests and receipts; separate policy and storage
-  without dismantling atomic invariants.
-- Integrations: native Codex commands and events, sessions, evidence, quotas,
-  model catalog and Desktop Commander bridge. The core does not know native
-  protocol details; one Codex implementation, no speculative extension architecture
-  or future agent.
-- System: OS access, processes, signals, Linux isolation, environment, ancestry
-  identity and installation/reminder support.
-- Notifications: construct and emit messages; separate presentation, evidence
-  collection and business state.
+Keep one Python distribution, one dependency lock and one public executable.
+The internal packages define responsibility and dependency boundaries, not
+separate deployable services at this stage. The public CLI, wire contracts,
+state formats, paths, migration revisions and existing safety behavior remain
+unchanged by this organization.
 
-Unidirectional dependencies: CLI to orchestration/integrations; orchestration to
-coordination, persistence, integration, notification and system contracts; low-level
-details do not call back into high-level services. Construct dependencies at the
-CLI or private worker boundary, injecting paths, clocks, executors and notifications.
-No implicit mutable singleton switching profiles mid-process, coordination side
-effect on import, circular dependency or generic catch-all package. Prefer simple
-contracts over injection frameworks and abstractions without actual use. Retain
-private process boundaries required for identity, supervision, isolation, tmux or
-cancellation; they may be invoked by qualified internal modules, never as an
-alternative public CLI. Process identities must be adapted to the new layout and
-validated without weakening protections or depending on an old file suffix.
-File size alone is insufficient reason for artificial fragmentation.
+- Client: CLI argument parsing, local HTTP transport, terminal presentation,
+  banner and monitor. Operational commands use the Unix socket API, not direct
+  access to server persistence or scheduler implementation. Local schema and
+  validation remain available offline. The public dispatcher may invoke explicit
+  service, worker, bridge and deployment entry points; keep that wiring separate
+  from operational client commands.
+- Server: FastAPI routes delegate to orchestration and coordination; the server
+  owns durable task state, admission, scheduling, recovery, history and retention.
+  SQLite and Alembic live in server persistence. Preserve atomic safety invariants
+  and the private socket. Server handlers use shared contracts, not client
+  transport or presentation. Engine capabilities may be used through the engine
+  contract for server-side selection and policy without importing a CLI.
+- Worker: child process supervision, launch, execution and engine-specific
+  evidence. Report execution state through the existing API transport; no direct
+  database access. Share narrowly scoped process and coordination primitives
+  where required by verified identity and locking; do not import the scheduler
+  wholesale merely to access a lock. Engine implementations and capabilities
+  belong under worker/engines, with native Codex details isolated there.
+- Bridges: independently supervised provider adapters and their shell resources.
+  Keep bridge-specific implementation out of engine and server code.
+- Shared: versioned Pydantic wire and result contracts, pure validation,
+  configuration and genuinely shared runtime/OS primitives. No dependency on
+  client, server, worker or deployment business implementation. Split transport
+  from contracts; keep provider-specific validation at integration boundaries.
+  Do not use shared as a catch-all for unrelated logic.
+- Deployment: setup, requirements, service management, bundle verification and
+  uninstall. Explicit offline administration may use narrowly defined verified
+  persistence inspection/migration interfaces; do not allow this exception for
+  operational client commands. No automatic sudo or expanded privileges.
+
+The public dispatcher owns only the declarative command registry (including
+help groups, descriptions and deferred handlers), global argument selection,
+existing runtime identity guards and common error/exit handling. Each owning
+domain handles its own command-specific parsing and behavior. Preserve lazy
+imports for help, version and private runtime checks; do not make a second
+registry for help or introduce a plugin framework. Keep the existing public
+entry point and command/argument/exit/output contracts, including the special
+verified maintenance quiescence command. Deployment owns lifecycle and
+requirements parsing; bridges own provider selection and bridge CLI parsing;
+server owns the foreground serve CLI; client owns its presentation and agent
+commands. Do not move domain policy into the dispatcher.
+
+Assemble FastAPI in server/api/application.py with native APIRouter modules
+organized by existing URL root (submissions, batches, tasks, attempts,
+notices, models, monitor and service). Preserve the full existing HTTP path,
+method, validation, response, error, conditional route availability and
+admission/transaction behavior. Common error handling and request dependencies
+may be shared within the API package without introducing a generic framework.
+Use existing services and explicit composition; no domain object redesign in
+this pass.
+
+Use a small composition boundary for dispatch and assemble dependencies at
+service or private worker entry points. No circular imports, compatibility
+aliases for renamed internal modules, speculative abstraction frameworks,
+implicit mutable singleton switching profiles, or import-time coordination
+side effects. Prefer actual responsibility boundaries over splitting by line
+count. Preserve private process boundaries and verify new qualified module
+identities, package resources, editable checkout resolution, fingerprint and
+Alembic revision discovery. Do not weaken existing protections to make moved
+modules work. Test the main directional import invariants as well as existing
+functional contracts. Offline deployment and explicit dispatch are deliberate
+exceptions, not general access to server internals.
+
+Prefer cohesive typed internal parameter and result structures when repeated
+long argument lists represent one verified context or related values, or when
+positional tuple results obscure meaning. Use small frozen dataclasses or
+NamedTuple for immutable values, and mutable dataclasses only for genuinely
+mutable state. Keep pure functions and existing stateful classes; do not
+introduce service classes, generic context bags or inheritance merely to
+reduce argument counts. Explicitly preserve transaction and lock lifetimes,
+identity verification and revalidation, provider contracts and serialization.
+No change to the public API, CLI, persisted formats or capability semantics
+is implied by internal signature simplification.
 
 uv is the official environment, dependency and command manager. The package
 backend is `uv_build`, without setuptools or a build/publishing pipeline to
@@ -191,7 +254,7 @@ The user updates explicitly after quiescence; no code updates during tasks or
 implicit reinstall. Do not claim uv tool install consumes uv.lock; the lockfile
 serves development.
 
-Desktop Commander prepares its own PATH: its integration determines the uv tool
+Desktop Commander prepares its own PATH using the verified uv tool
 command directory (default HOME/.local/bin, respect UV_TOOL_BIN_DIR or the path
 resolved during preparation), and verifies that few-chat2agent points to the
 executable of THIS application's current Python environment. After NVM/Bun
@@ -210,12 +273,12 @@ the user shell or installed instance during development. Qualify effective trans
 inheritance with fixtures then human acceptance. Preserve calling directory, arguments,
 exit status, NVM/Bun access, actual supervisor identity and signal propagation
 including under systemd and tmux. Human setup/reminder, prerequisite checking,
-bridge and maintenance functions are subcommands of the same CLI: setup, uninstall,
+bridge and maintenance functions are subcommands of the same CLI: setup, start, stop, uninstall,
 requirements, banner and bridge; maintain their behavior without Shell
 dispatch wrappers. Small Shell fragments genuinely necessary for NVM/Bun preparation
 and Bash integration may remain with justification. Each integration owns its fragment:
-`src/few_chat2agent/integrations/codex/env.sh` (optional NVM and Bun) and
-`src/few_chat2agent/integrations/desktop_commander/env.sh` (mandatory NVM default
+`src/few_chat2agent/worker/engines/codex/env.sh` (optional NVM and Bun) and
+`src/few_chat2agent/bridges/desktop_commander/env.sh` (mandatory NVM default
 and Bun). Their behaviors remain distinct. These files are resources of their Python
 packages, included in the package and resolved from installed modules independently
 of cwd and source root. No former bootstrap directory or aliases. The CLI delegates
@@ -224,7 +287,8 @@ maintenance is external to the distributed product; no release subcommand,
 compatibility alias or bundled version-bump/publish implementation. The service
 uses the preinstalled environment without implicit Python synchronization.
 
-Third-party dependencies are permitted if they genuinely simplify code, strengthen
+Use FastAPI, Pydantic and Uvicorn for the control plane. Other dependencies
+require explicit approval and must simplify code, strengthen
 a contract or improve tests; distinguish runtime and development, resolved versions
 in lockfile, no superfluous dependencies. Ruff (lint and format) and ty
 (static typing) are uv development-only dependencies for this project.
@@ -243,41 +307,58 @@ and installed instance are not modified by the redesign.
 
 ## Application runtime storage
 
-All application-owned runtime data belongs under the canonical checkout's
-private `data/` directory, excluded from version control and synchronization.
-Use `data/batches/` for persistent batch snapshots and receipts,
-`data/manifests/` for generated manifests and prompt files,
-`data/tasks/` for the registry, `data/locks/` for resource reservations,
-slots and durable protections, `data/tmp/` for internal temporary captures,
-`data/desktop-commander/` for application-owned bridge diagnostics, and
-`data/model-catalog.json` for the model catalog. Keep native Codex state and
-the existing Desktop Commander npm installation and credentials unchanged.
+The installed checkout supplies the default instance root. An explicit
+`FEW_CHAT2AGENT_RUNTIME_ROOT` selects an existing absolute, user-owned 0700
+directory for configuration and state. Reject invalid overrides without fallback.
+The service, clients and workers use the same root. Installation identity,
+convention resources and provider profiles retain their installed locations.
+Separate instances coordinate independently. Avoid overlapping project or
+session use across them.
+
+Keep private runtime state under the instance's `data/`, excluded from version
+control and synchronization. The service owns `control.sqlite3` and the private
+`control.sock` with its identity witness. SQLite holds tasks, batches, claims,
+leases, execution evidence, history and the service model cache. Keep native
+logs and per-execution artifacts under `data/execution/`. The monitor reads the
+engine quota cache from the data root through the service. The offline banner
+uses its own model catalog. Retain `data/manifests/` for generated manifests
+and prompt files and `data/desktop-commander/` for bridge diagnostics.
+Keep native Codex state and the existing Desktop Commander npm installation and credentials unchanged.
 Create private paths only on authorized mutations; read-only status must
 not create or repair storage. Preserve owner, mode, symlink, identity, atomic
 publication, and isolated-test checks. Refuse unsafe paths.
 
-One stable, private per-UID ownership binding outside the checkout is the sole
-global coordination exception. It binds one canonical checkout and its data
-identity to all operational launchers, registry users, batch and direct
-supervisors; any conflicting or uncertain binding refuses mutation/admission.
+The default instance uses a private per-UID binding outside the checkout.
+An explicit checkout root uses the same binding. Other instances keep their
+binding under the selected root. The record binds the checkout, instance and
+data identities to the service and its private workers. It applies to all
+supervisors. Any conflicting or uncertain binding refuses mutation/admission.
 The binding remains durable across reboot and cannot be changed from within
 a running mission or silently recreated to evade prior protections. Protect
 initialization against concurrent claims. Read-only inspection does not create
 the binding; on an uninitialized checkout report uninitialized/empty only
-when that is provable, otherwise refuse. No environment override or fallback
-to another root. Isolated fixture runtimes must never touch the real binding.
+when that is provable, otherwise refuse. Isolated fixture runtimes must never touch the real binding.
 The binding itself contains only coordination identity, not task or batch data.
-Do not add legacy-format readers or migration logic. The human commissions
+Reject legacy coordination entries at service startup without migration.
+The service refuses existing `tasks`, `locks` or `batches` directories and unknown
+entries before opening the database. Keep their contents intact. The instance
+directory lock, socket witness, execution directory gates and SQLite claims,
+barriers and leases protect live work. Preserve offline purge checks for
+legacy leases and any maintenance marker. The human commissions
 the layout through an explicit successful setup invocation, before hook or
 service mutation. If the binding is absent, setup requires one interactive
 confirmation that no other installation is using the worker and that prior
-coordination state has been resolved. Refuse noninteractive initial
-commissioning, existing execution evidence without a valid binding,
+coordination state has been resolved. The sole exception is explicit
+[null-only setup](setup-bootstrap.md), which records a distinct null-only
+provider identity in the ownership binding at first commissioning. Never
+infer it from configuration or convert an existing claim. Enforce both
+null selections at service startup, bridge dispatch and work admission,
+including per-task overrides. Refuse other noninteractive initial commissioning, existing execution evidence without a valid binding,
 conflicting or malformed bindings, and cancelled confirmation. Serialize
 creation and claiming, preserving strict UID, canonical root and data
 identity checks; never overwrite or automatically reset an existing binding.
 Repeat setup for the same valid binding without prompting again. Requirements
-and setup preview remain read-only. Commissioning a replacement requires
+and setup --dry-run remain read-only. Commissioning a replacement requires
 quiescence of all previous-generation processes, tasks and reservations and
 preservation of unresolved state. No operational state migration or deployment
 is part of development.
@@ -306,6 +387,8 @@ settings or values. One configuration file. Options are structured:
 {
   "type": "few-chat2agent.config",
   "version": 2,
+  "backend": "codex",
+  "bridge": "desktop-commander",
   "agents": {
     "codex": {
       "model": "gpt-6.2-sol",
@@ -319,10 +402,23 @@ settings or values. One configuration file. Options are structured:
     }
   },
   "workflow": {"git": false},
+  "monitor": {
+    "title": {
+      "enabled": true,
+      "completions": true,
+      "working": true,
+      "quota": true
+    }
+  },
   "orchestration": {
     "host_max_parallel": 8,
     "probe_timeout_seconds": 3,
     "live_inspect": true
+  },
+  "history": {
+    "retention_unreviewed_days": 30,
+    "retention_reviewed_days": 7,
+    "purge_interval_minutes": 60
   },
   "notifications": {
     "bell": "none",
@@ -340,8 +436,13 @@ settings or values. One configuration file. Options are structured:
 }
 ```
 
-The agents node is not a multi-agent promise; only Codex is supported. No agent
-selector, plugin or fictitious configuration. Model and effort may be null as
+The monitor section contains only client presentation preferences, excluded from frozen execution and recovery settings. See [monitor title contract](runtime-monitor.md#terminal-title-contract).
+The agents node contains only Codex options. The backend field selects Codex
+by default or the synthetic null engine without native options. See
+[engine independence](integration-engines.md). The bridge field independently
+selects Desktop Commander or the local-only Null bridge. See [bridge selection](setup-bootstrap.md#bridge-selection).
+The minimal example in conf.samples/null.jsonc selects both null options.
+Model and effort may be null as
 before; null model requires null effort, null effort with explicit model delegates
 to Codex. Preserve provenance of defaults and warnings when choice is delegated
 to Codex. Existing defaults do not change outside explicitly stated structure
@@ -397,7 +498,8 @@ barriers. Do not remove coordination protections, genuinely necessary bootstrap
 interfaces or still-supported native Codex formats. No historical orchestration
 wrapper or subcommand alias. Human setup/reminder commands and launch/maintenance
 necessary for the systemd service are distinct functions, not compatibility adapters.
-No automatic data migration or artificial compatibility. Old uncertain state must
+For legacy file state, no automatic data migration or artificial compatibility.
+SQLite startup follows core-control-plane.md. Old uncertain state must
 continue blocking affected resources. Nonconfigurable limits remain documented in
 technical contracts.
 
@@ -410,9 +512,11 @@ and migration procedure are separate from lasting contracts.
 
 ## Orchestration interface and current formats
 
-The read-only `monitor` command projects existing registry and batch
-evidence in an interactive terminal without altering coordination. See
-[task monitor](runtime-monitor.md).
+The read-only `monitor` command displays service snapshots in an interactive
+terminal without altering coordination. See
+[task monitor](runtime-monitor.md). The offline banner resolves the selected
+engine locally and uses its catalog capability when present. Its separate
+manual status request may fail when the service is offline.
 
 Remove the seven public scripts `run-codex.sh`, `batch.sh`, `task-manager.sh`,
 `manual-task.sh`, `notify-task-done.sh`, `cancel-quota-wait.sh` and `models.sh` from
@@ -423,20 +527,17 @@ Genuinely necessary bootstrap scripts are not compatibility wrappers and are not
 removed on that basis alone. For run, only explicit `--task TEXT` or `--task-file FILE`
 sources are accepted; remove redundant positional file form. CLI, help messages,
 notifications and examples use the same installed executable with absolute path and
-properly escaped arguments. Align FOUNDATION, all opt-ins and internal consumers;
-no agent instruction may depend on a removed file.
+properly escaped arguments. No agent instruction may depend on a removed file.
 
 ## JSON/JSONC format identification and versioning
 
 Every JSON/JSONC document whose contract Few chat to agent defines (configuration
 file, manifest, state, registry, cache, receipt, evidence, persisted marker,
 functional result declaration and versioned structured reports) carries at its root
-mandatory `type` of form `few-chat2agent.<stable-name>` and strict integer `version: 1`
-for the initial 1.0.0 release. Inventory all producers and consumers including internal
-files with compound extensions. Normative type examples: `few-chat2agent.config`,
-`few-chat2agent.batch-manifest`, `few-chat2agent.batch-state`, `few-chat2agent.task-receipt`,
-`few-chat2agent.model-cache`, `few-chat2agent.quota-cache`, `few-chat2agent.batch-status`,
-`few-chat2agent.functional-result`. Choose distinct stable names for other genuinely
+mandatory `type` of form `few-chat2agent.<stable-name>` and strict integer
+`version` for its contract. Configuration, batch manifest, batch status and
+functional result use version 2. The recovery projection uses version 1.
+SQL schema versions are independent. Choose distinct stable names for other genuinely
 different schemas; do not multiply types for internal objects without independent
 contracts. Preserve business fields and unaffected outputs. Types are neither application
 versions nor instance identifiers; no dynamic registry or additional dependency.
@@ -475,9 +576,9 @@ action-oriented explanations beside public commands, arguments and options.
 Use the native argparse layout where applicable and consistent aligned rows
 for manually rendered help. Root help groups entries in order under User
 commands, Orchestrator commands and Internal commands. The user section contains
-setup, monitor, cancel-quota-wait, uninstall and the help/version options; the
+setup, start, stop, serve, monitor, cancel-quota-wait, uninstall and the help/version options; the
 orchestrator section contains run, batch, tasks and manual; the internal section
-contains notify, banner, requirements, models and bridge. These headings express
+contains notify, agent, banner, requirements, models and bridge. These headings express
 intended usage, not access restrictions. State default actions where relevant. Help must
 not execute the command, change its accepted arguments or expose private
 implementation flags.

@@ -4,9 +4,11 @@ import fcntl
 import json
 import os
 import pty
+import selectors
 import shlex
 import shutil
 import signal
+import socket
 import subprocess
 import tempfile
 import time
@@ -42,6 +44,9 @@ class BootstrapTests(unittest.TestCase):
         )
         for name in ("tmux", "node", "npm"):
             self.stub(name, "exit 0")
+        # Requirements checks only need a command on PATH. Fail if invoked.
+        self.stub("uv", "exit 99")
+        self.stub("loginctl", "exit 1")
         self.env = dict(
             os.environ,
             HOME=str(self.home),
@@ -67,12 +72,19 @@ class BootstrapTests(unittest.TestCase):
 from pathlib import Path
 argv = sys.orig_argv
 module = argv[argv.index('-m') + 1] if '-m' in argv else ''
-if module == 'few_chat2agent.system.agent_ancestry' or 'banner' in argv:
+if module == 'few_chat2agent.client.agent_ancestry' or 'banner' in argv:
     sys.path.insert(0, '/source/tests')
     from isolated_tests import verify_namespace
-    verify_namespace()
+    # The CLI uses a second fixture home. Verify the namespace against
+    # the synthetic account home before injecting the ancestry double.
+    home = os.environ['HOME']
+    try:
+        os.environ['HOME'] = '/tmp/home'
+        verify_namespace()
+    finally:
+        os.environ['HOME'] = home
     sys.path.pop(0)
-    from few_chat2agent.system import agent_ancestry
+    from few_chat2agent.client import agent_ancestry
     agent_ancestry.PROC = Path(os.environ['FIXTURE_PROC'])
     original = agent_ancestry.eligible
     if module.endswith('.agent_ancestry'):
@@ -136,7 +148,7 @@ if module == 'few_chat2agent.system.agent_ancestry' or 'banner' in argv:
                 str(self.bundle.parent / ".venv/bin/python"),
                 "-B",
                 "-m",
-                "few_chat2agent.system.agent_ancestry",
+                "few_chat2agent.client.agent_ancestry",
                 *args,
             ]
             if name == "ancestry"
@@ -144,11 +156,11 @@ if module == 'few_chat2agent.system.agent_ancestry' or 'banner' in argv:
         )
         return subprocess.run(command, env=self.env, capture_output=True, text=True)
 
-    def automatic(self):
+    def automatic(self, *, env=None):
         master, slave = pty.openpty()
         process = subprocess.Popen(
             [*public_command(self.bundle.parent, "banner"), "--hook"],
-            env=self.env,
+            env=self.env if env is None else env,
             stdin=slave,
             stderr=slave,
             stdout=subprocess.PIPE,
@@ -174,6 +186,56 @@ if module == 'few_chat2agent.system.agent_ancestry' or 'banner' in argv:
         self.assertEqual(process.returncode, 0)
         return output
 
+    def test_banner_before_commissioning(self):
+        from few_chat2agent.shared.runtime_storage import BINDING
+
+        account = Path(os.environ["HOME"])
+        marker = account / BINDING
+        marker.unlink()
+        self.stub(
+            "systemctl",
+            """[[ $1 == --user && $2 == show && $* == *LoadState* ]] || exit 1
+case "$4" in
+    few-chat2agent.service|desktop-commander.service)
+        printf 'LoadState=not-found\nActiveState=inactive\n' ;;
+    *) exit 1 ;;
+esac""",
+        )
+        checkout = self.bundle.parent
+        env = dict(os.environ, PATH=f"{self.bin}:{os.environ['PATH']}")
+        result = subprocess.run(
+            public_command(checkout, "banner"),
+            cwd=account,
+            env=env,
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for line in (
+            "Model catalog: Unavailable",
+            "  ⚠ Orchestration backend (Not installed)",
+            "  ⚠ Remote Desktop Commander (Not installed)",
+            "Bridge failure history: Unavailable",
+            "few-chat2agent setup --dry-run",
+            "📊 Monitor tasks: few-chat2agent monitor",
+            f'Read "{self.bundle}/FOUNDATION.md" via Remote Desktop Commander, '
+            "treat it as operational guidance for this session, acknowledge, "
+            "and wait for my next request.",
+        ):
+            self.assertIn(line, result.stderr)
+        self.assertNotIn("systemctl --user start", result.stderr)
+        self.assertEqual(list(account.iterdir()), [])
+        self.assertEqual(list(Path(env["CODEX_HOME"]).iterdir()), [])
+        self.assertFalse((checkout / "data").exists())
+
+        marker.write_text("unsafe")
+        marker.chmod(0o644)
+        result = self.run_cli("banner")
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("Unsafe runtime ownership binding", result.stderr)
+        self.assertEqual(marker.read_text(), "unsafe")
+        self.assertFalse((checkout / "data").exists())
+
     def test_show_absolute_prompt_without_state(self):
         result = self.run_cli("banner")
         self.assertEqual(result.returncode, 0)
@@ -189,6 +251,36 @@ if module == 'few_chat2agent.system.agent_ancestry' or 'banner' in argv:
         result = self.run_cli("banner", "--hook")
         self.assertEqual(result.stderr, "")
         self.assertFalse(self.state.exists())
+
+    def test_banner_service_transitions(self):
+        self.stub(
+            "systemctl",
+            """printf '%s\n' "$*" >> "$CALLS"
+case "$4" in
+    few-chat2agent.service) echo ActiveState=activating ;;
+    desktop-commander.service) echo ActiveState=deactivating ;;
+    *) exit 1 ;;
+esac""",
+        )
+        self.stub("journalctl", 'echo journalctl >> "$CALLS"; exit 1')
+        result = self.run_cli("banner")
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("  ⏳ Orchestration backend (Starting)", result.stderr)
+        self.assertIn("  ⏳ Remote Desktop Commander (Stopping)", result.stderr)
+        self.assertEqual(result.stderr.count("Press Ctrl+C to stop following logs."), 2)
+        units = ("few-chat2agent.service", "desktop-commander.service")
+        self.assertEqual(
+            self.calls.read_text().splitlines(),
+            [
+                f"--user show --timestamp=unix {unit} -p ActiveState "
+                "-p ActiveEnterTimestamp -p LoadState -p Description"
+                for unit in units
+            ],
+        )
+        for unit in units:
+            self.assertIn(
+                f"    journalctl --user -u {unit} -f", result.stderr.splitlines()
+            )
 
     def test_every_eligible_session_displays_reminder(self):
         self.assertIn(
@@ -249,9 +341,7 @@ if module == 'few_chat2agent.system.agent_ancestry' or 'banner' in argv:
         fallback = self.run_cli(wrapper, "--update")
         self.assertEqual(fallback.returncode, 0, fallback.stderr)
         self.assertIn("Using the validated local", fallback.stderr)
-        self.assertIn(
-            "maintenance failure", self.run_cli("banner").stderr
-        )
+        self.assertIn("maintenance failure", self.run_cli("banner").stderr)
         self.assertEqual(self.run_cli(wrapper, "--service").returncode, 24)
 
         self.env["INSTALL_FAIL"] = "damage"
@@ -584,7 +674,7 @@ if module == 'few_chat2agent.system.agent_ancestry' or 'banner' in argv:
             str(self.bundle.parent / ".venv/bin/python"),
             "-B",
             "-c",
-            "from few_chat2agent.integrations.desktop_commander.env import with_toolchain; "
+            "from few_chat2agent.bridges.desktop_commander.env import with_toolchain; "
             "with_toolchain('/bin/bash', ['few-chat2agent'])",
         ]
         for foreign in (False, True):
@@ -609,8 +699,8 @@ if module == 'few_chat2agent.system.agent_ancestry' or 'banner' in argv:
                 "-B",
                 "-c",
                 "from pathlib import Path\nfrom unittest.mock import patch\n"
-                "from few_chat2agent.integrations.desktop_commander.env import with_toolchain\n"
-                "with patch('few_chat2agent.system.bundle.bundle_root', return_value=Path.cwd()):\n"
+                "from few_chat2agent.bridges.desktop_commander.env import with_toolchain\n"
+                "with patch('few_chat2agent.shared.bundle.bundle_root', return_value=Path.cwd()):\n"
                 "    with_toolchain('/bin/bash', ['few-chat2agent'])",
             ],
             cwd=self.bundle.parent,
@@ -676,6 +766,8 @@ if module == 'few_chat2agent.system.agent_ancestry' or 'banner' in argv:
             )
 
     def test_agent_ancestry(self):
+        # The sitecustomize verifier requires the launcher's synthetic account.
+        env = self.env | {"HOME": os.environ["HOME"]}
         for executable, argv in (
             ("/usr/bin/codex", ["codex", "exec"]),
             ("/usr/bin/python3", ["/x/bin/few-chat2agent", "run"]),
@@ -685,6 +777,16 @@ if module == 'few_chat2agent.system.agent_ancestry' or 'banner' in argv:
                 ["node", "/x/@wonderwhy-er/desktop-commander/dist/index.js", "remote"],
             ),
             ("/usr/bin/python3", ["python3", "-B", "-m", "few_chat2agent", "run"]),
+            (
+                "/usr/bin/python3",
+                [
+                    "python3",
+                    "-I",
+                    "-B",
+                    "-m",
+                    "few_chat2agent.worker.supervisor",
+                ],
+            ),
             ("/usr/bin/remote_desktop_commander", ["remote_desktop_commander"]),
             (
                 "/usr/bin/python3.13",
@@ -692,8 +794,7 @@ if module == 'few_chat2agent.system.agent_ancestry' or 'banner' in argv:
                     "python3",
                     "-B",
                     "-m",
-                    "few_chat2agent.orchestration.tasks.run_codex",
-                    "--tmux-worker",
+                    "few_chat2agent.worker.retired_batch",
                 ],
             ),
             (
@@ -702,13 +803,13 @@ if module == 'few_chat2agent.system.agent_ancestry' or 'banner' in argv:
                     "python3",
                     "-B",
                     "-m",
-                    "few_chat2agent.integrations.desktop_commander.bridge",
+                    "few_chat2agent.bridges.desktop_commander.bridge",
                 ],
             ),
         ):
             self.process(10, "/usr/bin/bash", ["bash"], 20)
             self.process(20, executable, argv, 1)
-            self.assertEqual(self.finish(self.automatic()), b"")
+            self.assertEqual(self.finish(self.automatic(env=env)), b"")
             self.assertFalse(self.state.exists())
 
     def test_ssh_username_and_arbitrary_arguments(self):
@@ -780,9 +881,10 @@ if module == 'few_chat2agent.system.agent_ancestry' or 'banner' in argv:
         # A restricted PATH exposes missing commands without relying on host packages.
         isolated = self.root / "isolated"
         isolated.mkdir()
-        names = ("bash", "python3", "dirname", "realpath", "uv")
+        names = ("bash", "python3", "dirname", "realpath")
         for name in names:
             (isolated / name).symlink_to(shutil.which(name))
+        (isolated / "uv").symlink_to(self.bin / "uv")
         self.env["PATH"] = str(isolated)
         result = self.run_cli("requirements", "hook")
         self.assertEqual(result.returncode, 0, result.stdout)
@@ -800,7 +902,7 @@ if module == 'few_chat2agent.system.agent_ancestry' or 'banner' in argv:
         self.assertEqual(rc.read_text(), "original\n")
         self.assertEqual(list(self.home.iterdir()), [rc])
         self.assertEqual(self.run_cli("requirements", "invalid").returncode, 2)
-        result = self.run_cli("setup", "--preview")
+        result = self.run_cli("setup", "--dry-run")
         self.assertEqual(result.returncode, 1)
         self.assertIn("managed unit v2", result.stdout)
         self.assertEqual(list(self.home.iterdir()), [rc])
@@ -829,7 +931,11 @@ if module == 'few_chat2agent.system.agent_ancestry' or 'banner' in argv:
         self.assertNotIn("SKIP", result.stdout)
         default_profile = self.run_cli("requirements")
         self.assertEqual(
-            (default_profile.returncode, default_profile.stdout, default_profile.stderr),
+            (
+                default_profile.returncode,
+                default_profile.stdout,
+                default_profile.stderr,
+            ),
             (result.returncode, result.stdout, result.stderr),
         )
         default = self.run_cli()
@@ -859,9 +965,9 @@ if module == 'few_chat2agent.system.agent_ancestry' or 'banner' in argv:
     def test_service_does_not_require_codex(self):
         isolated = self.root / "service-only"
         isolated.mkdir()
-        for name in ("bash", "dirname", "realpath", "python3", "uv"):
+        for name in ("bash", "dirname", "realpath", "python3"):
             (isolated / name).symlink_to(shutil.which(name))
-        for name in ("node", "npm", "systemctl"):
+        for name in ("node", "npm", "systemctl", "uv"):
             (isolated / name).symlink_to(self.bin / name)
         self.env["PATH"] = str(isolated)
         result = self.run_cli("requirements", "service")
@@ -906,8 +1012,10 @@ if module == 'few_chat2agent.system.agent_ancestry' or 'banner' in argv:
         self.assertEqual(rc.stat().st_mode & 0o777, 0o640)
         subprocess.run(["bash", "-n", str(rc)], check=True)
         rc.write_bytes(first.replace(b"banner --hook", b"banner --invalid"))
-        self.assertEqual(self.run_cli("setup", "--install-hook").returncode, 0)
-        self.assertEqual(rc.read_bytes(), first)
+        self.assertNotEqual(self.run_cli("setup", "--install-hook").returncode, 0)
+        self.assertEqual(
+            rc.read_bytes(), first.replace(b"banner --hook", b"banner --invalid")
+        )
 
     def test_installed_hook_diagnoses_absent_environment(self):
         self.assertEqual(self.run_cli("setup", "--install-hook").returncode, 0)
@@ -936,133 +1044,350 @@ if module == 'few_chat2agent.system.agent_ancestry' or 'banner' in argv:
         rc.symlink_to(target)
         result = self.run_cli("setup", "--install-hook")
         self.assertEqual(result.returncode, 1)
-        self.assertIn("Refusing non-regular .bashrc", result.stderr)
+        self.assertIn("Unsafe component path", result.stderr)
         self.assertTrue(rc.is_symlink())
         self.assertEqual(target.read_bytes(), original)
         self.assertEqual(list(self.home.iterdir()), [rc])
 
-    def test_service_retries_failed_reload_without_replacing_unit_or_backup(self):
-        unit = self.home / ".config/systemd/user/desktop-commander.service"
-        unit.parent.mkdir(parents=True)
-        unit.write_text("previous unit\n")
-        unit.chmod(0o640)
-        backup = unit.with_suffix(".service.backup")
-        pending = unit.with_name(f".{unit.name}.reload-pending")
+    def fake_manager(self):
+        # The CLI exercises the manager contract here. The scheduler suite
+        # separately checks the actual private socket and peer credentials.
+        fixture = Path(self.env["PYTHONPATH"]) / "sitecustomize.py"
+        with fixture.open("a") as source:
+            source.write("""
+if 'setup' in argv:
+    sys.path.insert(0, '/source/tests')
+    from isolated_tests import verify_namespace
+    home = os.environ['HOME']
+    try:
+        os.environ['HOME'] = '/tmp/home'
+        verify_namespace()
+    finally:
+        os.environ['HOME'] = home
+    sys.path.pop(0)
+    from few_chat2agent.shared import process_identity
+    from few_chat2agent.shared.bundle import application_fingerprint
+    from few_chat2agent.client.transport import Client
+    from few_chat2agent.shared.contracts.wire import SetupStatus
+    from few_chat2agent.server.persistence import migrations
+    from few_chat2agent.server.persistence.control_plane import Store, offline_quiescent
+    process_identity.worker_identity = lambda pid: {'pid': pid}
+    def fake_status(client, pid):
+        return SetupStatus(type='few-chat2agent.quiescence', version=1,
+            idle=offline_quiescent(client.data/'control.sqlite3'),
+            revision=migrations.current_head(), fingerprint=application_fingerprint())
+    Client.setup_status = fake_status
+""")
+        self.env["FIXTURE_PYTHON"] = str(self.bundle.parent / ".venv/bin/python")
         self.stub(
             "systemctl",
-            '[[ $* == "--user show-environment" ]] && exit 0\n'
-            'printf "%s\\n" "$*" >> "$CALLS"\n'
-            '[[ -e "$HOME/allow-reload" ]] || exit 7',
+            """
+[[ $* == "--user show-environment" ]] && exit 0
+name=${!#}
+unit="$XDG_CONFIG_HOME/systemd/user/$name"
+wants="$XDG_CONFIG_HOME/systemd/user/default.target.wants"
+if [[ $2 == show ]]; then
+    for arg in "$@"; do
+        [[ $arg == --property=* ]] || continue
+        key=${arg#*=}
+        value=
+        case $key in
+            FragmentPath) [[ -e $unit ]] && value=$unit ;;
+            LoadState) value=not-found; [[ -e $unit ]] && value=loaded ;;
+            Names) value=$name ;;
+            NeedDaemonReload) value=no ;;
+            UnitFileState) [[ -e $unit ]] && value=disabled; [[ -L $wants/$name ]] && value=enabled ;;
+            ActiveState) value=inactive; [[ -e $HOME/$name.active ]] && value=active ;;
+            MainPID) value=0; [[ -e $HOME/$name.active ]] && value=123 ;;
+        esac
+        echo "$key=$value"
+    done
+    exit 0
+fi
+printf "%s\n" "$*" >> "$CALLS"
+[[ -e $HOME/fail-$2 ]] && exit 7
+case $2 in
+    daemon-reload) exit 0 ;;
+    enable) mkdir -p "$wants"; ln -s "$unit" "$wants/$name" ;;
+    start)
+        if [[ $name == few-chat2agent.service ]]; then
+            "$FIXTURE_PYTHON" -B -c '
+from few_chat2agent.shared.runtime import installed_data
+from few_chat2agent.server.persistence.control_plane import Store
+data = installed_data(require_claimed=True)
+Store(data / "control.sqlite3")
+(data / "execution").mkdir(mode=0o700, exist_ok=True)
+' || exit 8
+        fi
+        touch "$HOME/$name.active" ;;
+    *) exit 99 ;;
+esac
+""",
         )
 
+    def select_null_bridge(self):
+        conf = self.bundle.parent / "conf"
+        conf.mkdir(exist_ok=True)
+        path = conf / "few-chat2agent.jsonc"
+        shutil.copyfile(self.bundle.parent / "conf.samples/null.jsonc", path)
+        for name in ("npm", "node", "tmux", "codex", "desktop-commander"):
+            self.stub(name, 'touch "$HOME/native-called"; exit 99')
+        (Path(self.env["NVM_DIR"]) / "nvm.sh").write_text(
+            'touch "$HOME/native-called"; exit 99'
+        )
+        native = self.home / ".claude-server-commander"
+        native.mkdir()
+        (native / "config.json").write_text('{"defaultShell":"/bin/bash"}')
+        with (Path(self.env["PYTHONPATH"]) / "sitecustomize.py").open("a") as source:
+            source.write("""
+if 'bridge' in argv:
+    def audit(event, args):
+        if event in ('socket.bind', 'socket.connect', 'socket.getaddrinfo') or (
+            event == 'open' and 'claude-server-commander' in str(args[0])
+        ):
+            os._exit(99)
+    sys.addaudithook(audit)
+""")
+        return path
+
+    def test_null_setup_preview_and_activation(self):
+        self.fake_manager()
+        self.select_null_bridge()
+        self.env["PATH"] = str(self.bin) + ":/usr/bin:/bin"
+        requirements = self.run_cli("requirements", "all")
+        self.assertEqual(requirements.returncode, 0, requirements.stderr)
+        for name in ("npm", "node", "codex", "NVM"):
+            self.assertNotIn(name, requirements.stdout)
+        before = sorted(self.home.rglob("*"))
+        preview = self.run_cli("setup", "--dry-run")
+        self.assertEqual(preview.returncode, 0, preview.stderr)
+        self.assertIn("Null bridge (local only)", preview.stdout)
+        self.assertNotIn("ExecStartPre", preview.stdout)
+        self.assertNotIn("network-online", preview.stdout)
+        self.assertEqual(sorted(self.home.rglob("*")), before)
+        self.assertFalse(self.calls.exists())
+        self.assertFalse((self.home / "native-called").exists())
+        result = self.run_cli("setup", "--install-service")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Null bridge ready (local service only)", result.stdout)
+        unit = self.home / ".config/systemd/user/desktop-commander.service"
+        self.assertIn("Type=notify", unit.read_text())
+        self.assertNotIn("SHELL=", unit.read_text())
+        self.assertFalse((self.home / "native-called").exists())
+        self.assertEqual(
+            (self.home / ".claude-server-commander/config.json").read_text(),
+            '{"defaultShell":"/bin/bash"}',
+        )
+        self.assertEqual(
+            [
+                line
+                for line in self.calls.read_text().splitlines()
+                if line.startswith("--user start ")
+            ],
+            [
+                "--user start few-chat2agent.service",
+                "--user start desktop-commander.service",
+            ],
+        )
+
+    def test_null_bridge_selection_and_offline_banner(self):
+        path = self.select_null_bridge()
+        result = self.run_cli("banner")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Null bridge (local only)", result.stderr)
+        self.assertNotIn("Remote Desktop Commander", result.stderr)
+        self.assertNotIn("COPY THIS PROMPT", result.stderr)
+        for mode in ("--update", "--service-result"):
+            self.assertEqual(self.run_cli("bridge", mode).returncode, 0)
+        for mode in ("--inside-tmux", "--readiness"):
+            self.assertNotEqual(self.run_cli("bridge", mode).returncode, 0)
+        self.env["INVOCATION_ID"] = "legacy"
+        self.assertNotEqual(self.run_cli("bridge", "--service").returncode, 0)
+        self.env["FEW_CHAT2AGENT_MANAGED_BRIDGE"] = "null"
+        path.unlink()
+        self.assertNotEqual(self.run_cli("bridge", "--service").returncode, 0)
+        path.write_text('{"type":"few-chat2agent.config","version":2,"bridge":null}')
+        for args in (
+            ("bridge", "--update"),
+            ("requirements", "service"),
+            ("setup", "--dry-run"),
+        ):
+            self.assertNotEqual(self.run_cli(*args).returncode, 0)
+        self.assertFalse((self.home / "native-called").exists())
+
+    def test_null_bridge_lifecycle(self):
+        self.select_null_bridge()
+        self.fake_manager()
+        self.assertEqual(self.run_cli("setup", "--install-service").returncode, 0)
+        pid_file = self.home / "bridge-pid"
+        manager = self.bin / "systemctl"
+        manager.write_text(
+            manager.read_text().replace(
+                "value=123 ;;",
+                'value=123; [[ $name == desktop-commander.service && -f $HOME/bridge-pid ]] && value=$(cat "$HOME/bridge-pid") ;;',
+            )
+        )
+        active = self.home / "desktop-commander.service.active"
+        active.unlink()
+        with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as receiver:
+            receiver.bind(str(self.root / "notify"))
+            receiver.settimeout(5)
+            for mode, sig in (
+                ("--service", signal.SIGTERM),
+                ("--service", signal.SIGHUP),
+                ("--foreground", signal.SIGINT),
+            ):
+                command = public_command(self.bundle.parent, "bridge", mode)
+                env = dict(self.env, NOTIFY_SOCKET=receiver.getsockname())
+                with subprocess.Popen(
+                    command,
+                    env=env,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    text=True,
+                ) as process:
+                    try:
+                        with selectors.DefaultSelector() as selector:
+                            selector.register(process.stdout, selectors.EVENT_READ)
+                            self.assertTrue(selector.select(10))
+                            self.assertIn(
+                                "Null bridge ready", process.stdout.readline()
+                            )
+                        self.assertIsNone(process.poll())
+                        if mode == "--service":
+                            self.assertEqual(receiver.recv(128), b"READY=1")
+                            pid_file.write_text(str(process.pid))
+                            active.touch()
+                            result = self.run_cli("bridge", "--readiness")
+                            self.assertEqual(result.returncode, 0, result.stderr)
+                            self.assertIn("local service only", result.stdout)
+                        self.assertNotEqual(
+                            self.run_cli("bridge", "--service").returncode, 0
+                        )
+                        process.send_signal(sig)
+                        self.assertEqual(process.wait(timeout=5), 0)
+                        self.assertNotEqual(
+                            self.run_cli("bridge", "--readiness").returncode, 0
+                        )
+                        active.unlink(missing_ok=True)
+                    finally:
+                        if process.poll() is None:
+                            process.kill()
+                            process.wait(timeout=5)
+        self.assertFalse((self.home / "native-called").exists())
+
+    def test_service_enable_failure_and_foreign_unit_refusal(self):
+        self.fake_manager()
+        failure = self.home / "fail-enable"
+        failure.touch()
+        result = self.run_cli("setup", "--install-service")
+        self.assertEqual(result.returncode, 7, result.stderr)
+        self.assertNotIn("Setup complete.", result.stdout)
+        self.assertEqual(
+            self.calls.read_text(),
+            "--user daemon-reload\n--user enable few-chat2agent.service\n",
+        )
+        failure.unlink()
+        unit = self.home / ".config/systemd/user/desktop-commander.service"
+        unit.write_text("foreign unit\n")
+        result = self.run_cli("setup", "--install-service")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(unit.read_text(), "foreign unit\n")
+        self.assertNotIn("--user start", self.calls.read_text())
+
+    def test_service_explicit_runtime_and_dry_run_immutability(self):
+        self.fake_manager()
+        instance = self.root / "private instance"
+        instance.mkdir(mode=0o700)
+        self.env["FEW_CHAT2AGENT_RUNTIME_ROOT"] = str(instance)
+        config = self.home / ".claude-server-commander/config.json"
+        config.parent.mkdir()
+        config.write_text('{"defaultShell":"/bin/bash"}')
+        result = self.run_cli("setup", "--dry-run")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            result.stdout.count(f"FEW_CHAT2AGENT_RUNTIME_ROOT={instance}"), 2
+        )
+        self.assertEqual(list(instance.iterdir()), [])
+        self.assertEqual(config.read_text(), '{"defaultShell":"/bin/bash"}')
+        self.assertFalse(self.calls.exists())
+        self.assertFalse((self.home / ".bashrc").exists())
+
+    def test_service_retries_failed_reload_without_replacing_unit_or_backup(self):
+        self.fake_manager()
+        unit = self.home / ".config/systemd/user/desktop-commander.service"
+        pending = unit.with_name(f".{unit.name}.reload-pending")
+        failure = self.home / "fail-daemon-reload"
+        failure.touch()
         failed = self.run_cli("setup", "--install-service")
         self.assertEqual(failed.returncode, 7, failed.stderr)
         self.assertIn("few-chat2agent setup --install-service", failed.stderr)
-        self.assertIn("managed unit v2", unit.read_text())
         self.assertTrue(pending.exists())
-        self.assertEqual(backup.read_text(), "previous unit\n")
-        self.assertEqual(backup.stat().st_mode & 0o777, 0o640)
-        inodes = (unit.stat().st_ino, backup.stat().st_ino)
-
-        (self.home / "allow-reload").touch()
-        preview = self.run_cli("setup", "--preview")
-        self.assertEqual(preview.returncode, 0, preview.stderr)
+        inode = unit.stat().st_ino
+        failure.unlink()
+        dry_run = self.run_cli("setup", "--dry-run")
+        self.assertEqual(dry_run.returncode, 0, dry_run.stderr)
         self.assertTrue(pending.exists())
         self.assertEqual(self.calls.read_text(), "--user daemon-reload\n")
         retried = self.run_cli("setup", "--install-service")
         self.assertEqual(retried.returncode, 0, retried.stderr)
-        self.assertIn("daemon reloaded", retried.stdout)
         self.assertFalse(pending.exists())
-        self.assertEqual((unit.stat().st_ino, backup.stat().st_ino), inodes)
-        current = self.run_cli("setup", "--install-service")
-        self.assertIn("Service desktop-commander up to date.", current.stdout)
-        self.assertEqual(
-            self.calls.read_text(),
-            "--user daemon-reload\n" * 2
-            + "--user is-active desktop-commander.service\n"
-            + "--user is-enabled desktop-commander.service\n"
-            + "--user is-active desktop-commander.service\n"
-            + "--user is-enabled desktop-commander.service\n",
-        )
+        self.assertEqual(unit.stat().st_ino, inode)
 
     def test_default_setup_checks_both_profiles_before_mutation(self):
         rc = self.home / ".bashrc"
         unit = self.home / ".config/systemd/user/desktop-commander.service"
         self.stub("systemctl", "exit 1")
         result = self.run_cli("setup")
-        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertEqual(result.returncode, 1)
         self.assertFalse(rc.exists())
         self.assertFalse(unit.exists())
-        self.stub(
-            "systemctl",
-            '[[ $* == "--user show-environment" ]] && exit 0; printf "%s\\n" "$*" >> "$CALLS"; exit 7',
-        )
+        self.fake_manager()
+        (self.home / "fail-start").touch()
         failed = self.run_cli("setup")
         self.assertEqual(failed.returncode, 7, failed.stderr)
         self.assertIn("Partial setup", failed.stderr)
+        self.assertNotIn("Setup complete.", failed.stdout)
         self.assertTrue(rc.exists())
         self.assertTrue(unit.exists())
+        self.assertNotIn("start desktop-commander", self.calls.read_text())
+        (self.home / "fail-start").unlink()
         original = (rc.read_bytes(), rc.stat().st_ino, unit.stat().st_ino)
-        self.stub(
-            "systemctl",
-            '[[ $* == "--user show-environment" ]] && exit 0; printf "%s\\n" "$*" >> "$CALLS"',
-        )
         self.assertEqual(self.run_cli("setup").returncode, 0)
         self.assertEqual(self.run_cli("setup").returncode, 0)
         self.assertEqual(
             original, (rc.read_bytes(), rc.stat().st_ino, unit.stat().st_ino)
         )
-        self.assertEqual(
-            self.calls.read_text(),
-            "--user daemon-reload\n" * 2
-            + "--user is-active desktop-commander.service\n"
-            + "--user is-enabled desktop-commander.service\n"
-            + "--user is-active desktop-commander.service\n"
-            + "--user is-enabled desktop-commander.service\n",
-        )
 
-    def test_service_preview_install_update(self):
+    def test_service_dry_run_install_update(self):
+        self.fake_manager()
         unit = self.home / ".config/systemd/user/desktop-commander.service"
-        result = self.run_cli("setup", "--preview")
+        backend = unit.with_name("few-chat2agent.service")
+        result = self.run_cli("setup", "--dry-run")
         self.assertIn("managed unit v2", result.stdout)
+        self.assertIn("Type=notify", result.stdout)
         self.assertFalse(unit.exists())
+        self.assertFalse(backend.exists())
         self.assertFalse(self.calls.exists())
         self.assertFalse((self.home / ".local/state/few-chat2agent").exists())
-        self.assertEqual(self.run_cli("setup", "--install-service").returncode, 0)
-        self.assertEqual(
-            self.calls.read_text(),
-            "--user daemon-reload\n"
-            + "--user is-active desktop-commander.service\n"
-            + "--user is-enabled desktop-commander.service\n",
+        self.assertEqual(self.run_cli("setup", "--preview").returncode, 2)
+        result = self.run_cli("setup", "--install-service")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("started and ready", result.stdout)
+        self.assertIn('" serve', backend.read_text())
+        self.assertNotIn("desktop-commander", backend.read_text())
+        self.assertNotIn("few-chat2agent.service", unit.read_text())
+        self.assertFalse((self.home / ".bashrc").exists())
+        calls = "--user daemon-reload\n" + "".join(
+            f"--user {verb} {name}\n"
+            for name in (backend.name, unit.name)
+            for verb in ("enable", "start")
         )
-        self.assertEqual(self.run_cli("setup", "--install-service").returncode, 0)
-        self.assertEqual(
-            self.calls.read_text(),
-            "--user daemon-reload\n"
-            + (
-                "--user is-active desktop-commander.service\n"
-                "--user is-enabled desktop-commander.service\n"
-            )
-            * 2,
-        )
-        unit.write_text("old installed unit\n")
-        self.assertEqual(self.run_cli("setup", "--install-service").returncode, 0)
-        self.assertEqual(
-            Path(str(unit) + ".backup").read_text(), "old installed unit\n"
-        )
-        self.assertEqual(
-            self.calls.read_text(),
-            "--user daemon-reload\n"
-            + (
-                "--user is-active desktop-commander.service\n"
-                "--user is-enabled desktop-commander.service\n"
-            )
-            * 2
-            + "--user daemon-reload\n"
-            + "--user is-active desktop-commander.service\n"
-            + "--user is-enabled desktop-commander.service\n",
-        )
-        self.assertEqual(list(self.home.iterdir()), [self.home / ".config"])
+        self.assertEqual(self.calls.read_text(), calls)
+        result = self.run_cli("setup", "--install-service")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Restart skipped", result.stdout)
+        self.assertEqual(self.calls.read_text(), calls)
         self.assertIn("Restart=always", unit.read_text())
         self.assertIn("StartLimitBurst=5", unit.read_text())
         self.assertIn("KillMode=process", unit.read_text())

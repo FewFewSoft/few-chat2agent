@@ -434,10 +434,27 @@ class CommandsDocumentationTests(unittest.TestCase):
         )
         self.assertNotIn("MAINTENANCE IN PROGRESS", agents)
         self.assertTrue((ROOT / "convention/opt-ins/selfcare.py").is_file())
-        self.assertNotRegex(
-            without_code_fences((FOUNDATION.parent / reference).read_text()),
-            r"(?m)^## !",
+        self.assertEqual(
+            re.findall(
+                r"(?m)^## (!.+)$",
+                without_code_fences((FOUNDATION.parent / reference).read_text()),
+            ),
+            ["!selfupgrade [COPY]"],
         )
+        for rule in (
+            "The command prepares the plan; normal GO authorizes its exact scope.",
+            "The command does not itself authorize deployment",
+            "Do not delegate the upgrade.",
+            "independently restorable backup directory",
+            "Do not copy a running SQLite database as a raw file",
+            "separate rollback script or exact restoration commands",
+            "Restore the previous version and its compatible data together",
+            "Restore or retain the user's original configuration",
+            "The human launches it from an independent terminal",
+            "Never start an upgrade through a connection that its own steps will cut.",
+        ):
+            with self.subTest(rule=rule):
+                self.assertIn(rule, opt_in)
 
     def test_selfcare_documents_concise_opt_in_template(self):
         opt_in = (FOUNDATION.parent / "opt-ins/SELFCARE.md").read_text()
@@ -465,9 +482,13 @@ class CommandsDocumentationTests(unittest.TestCase):
 
     def test_selfcare_has_ordered_global_maintenance_procedure(self):
         opt_in = (FOUNDATION.parent / "opt-ins/SELFCARE.md").read_text()
-        procedure = opt_in.split("# Procedure\n", 1)[1].split("# Reference\n", 1)[0]
+        procedure = opt_in.split("# Procedure\n", 1)[1].split("# Commands\n", 1)[0]
         self.assertEqual(
-            re.findall(r"^### (.+)$", procedure.split("## Repository copy maintenance", 1)[0], re.MULTILINE),
+            re.findall(
+                r"^### (.+)$",
+                procedure.split("## Repository copy maintenance", 1)[0],
+                re.MULTILINE,
+            ),
             [
                 "Step 1 — Plan and approve",
                 "Step 2 — Verify quiescence",
@@ -482,9 +503,15 @@ class CommandsDocumentationTests(unittest.TestCase):
         )
         self.assertEqual(
             re.findall(r"^## (.+)$", procedure, re.MULTILINE),
-            ["Inline maintenance", "Repository copy maintenance"],
+            [
+                "Inline maintenance",
+                "Repository copy maintenance",
+                "Upgrade from a repository copy",
+            ],
         )
-        copy_procedure = procedure.split("## Repository copy maintenance", 1)[1]
+        copy_procedure, upgrade_procedure = procedure.split(
+            "## Repository copy maintenance", 1
+        )[1].split("## Upgrade from a repository copy", 1)
         self.assertEqual(
             re.findall(r"^### (.+)$", copy_procedure, re.MULTILINE),
             [
@@ -494,6 +521,17 @@ class CommandsDocumentationTests(unittest.TestCase):
                 "Step 4 — Perform maintenance",
                 "Step 5 — Validate changes",
                 "Step 6 — Report results",
+            ],
+        )
+        self.assertEqual(
+            re.findall(r"^### (.+)$", upgrade_procedure, re.MULTILINE),
+            [
+                "Step 1 — Plan and approve",
+                "Step 2 — Quiesce and back up",
+                "Step 3 — Deploy the reviewed version",
+                "Step 4 — Recover user configuration and activate",
+                "Step 5 — Validate and close",
+                "Human-executed upgrade",
             ],
         )
         self.assertIn("### Step <n> — <Action> (1..n)", opt_in)

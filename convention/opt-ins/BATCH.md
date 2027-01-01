@@ -56,7 +56,7 @@ or performs implementation.
 ## Prepare a manifest
 
 - Propose the batch and obtain explicit approval before launch. Check unique IDs, valid dependencies and acyclicity before approval.
-- Verify `few-chat2agent manual status` succeeds. Use `umask 077` and `mktemp` under `${FEW_CHAT2AGENT_CHECKOUT}/data/manifests/`. Create missing data and manifests directories with mode 0700. Verify both are real directories owned by the launching UID with mode 0700 or stop.
+- Verify `few-chat2agent manual status` succeeds. Resolve the same commissioned runtime root as the CLI: `${FEW_CHAT2AGENT_RUNTIME_ROOT}` when explicitly set, otherwise `${FEW_CHAT2AGENT_CHECKOUT}`. Use `umask 077` and `mktemp` under that root’s `data/manifests/`. Reject unsafe or ambiguous roots; do not fall back. Create missing data and manifests directories with mode 0700. Verify both are real directories owned by the launching UID with mode 0700 or stop.
 - Retain generated manifests and prompts privately (0600) for review. Use absolute project and existing prompt paths there. Leave permanent manifests in place. Relative paths resolve from the manifest directory.
 - Set `type` to `few-chat2agent.batch-manifest` and `version` to 2. Use a nonempty task list. Each task needs an existing project, unique `id` and exactly one self-contained `prompt` or UTF-8 `prompt_file` (preferred for long instructions). Prompts freeze at launch. Dependencies do not continue sessions.
 - Follow [FOUNDATION.md](../FOUNDATION.md) for per-task repositories, nested access and write scopes. Omitted scopes or `["/"]` reserve the whole project. Scoped tasks skip Git. Unsupported mounts and filesystems are refused.
@@ -88,14 +88,14 @@ The command prints `BATCH_ID=<id>` once the batch has been created. Save this ID
 
 ```bash
 few-chat2agent batch status <id>
-few-chat2agent batch resume <id>
+few-chat2agent batch resume <id> --project /canonical/project
 few-chat2agent batch resume <id> --retry-failed --project /canonical/project
 ```
 
 `status` prints JSON (type `few-chat2agent.batch-status`, version 2) with the overall status and each
 task's status, functional outcome, and available receipt and session evidence.
 Verify the report type and strict integer version before relying on its contents.
-It does not start the coding agent. `resume` continues pending admissible tasks, skipping
+It does not start the coding agent. `resume` requires the full originally authorized project set and continues pending admissible tasks, skipping
 confirmed successes and warnings and excluding dependents of insufficient outcomes. A
 technically uncertain attempt, cancellation, or inconsistent dependency
 receipt prevents resume. New snapshots also check the frozen metadata capture setting before continuing pending tasks.
@@ -120,13 +120,23 @@ prevent recovery. A new task attempt starts a fresh coding agent session with in
 to inspect current partial work and avoid repeating effects already applied.
 Automatic recovery after a confirmed 5-hour or 7-day quota refusal remains subject to its own rules.
 Each admitted retry publishes its own immutable authorization, claim and receipt
-with an ID such as `<batch_id>-<rank>-r2`; `status` includes earlier attempts in
+with an opaque service-assigned attempt ID; `status` includes earlier attempts in
 `attempt_history`. A claim without a confirmed receipt prevents further recovery.
 Never automatically retry, reuse a prior session, or bypass a protective fence.
 Report recovered, preserved, refused and still-blocked tasks with their actual
 functional outcomes.
 
-Batch state is stored under `${FEW_CHAT2AGENT_CHECKOUT}/data/batches/<id>/`, separately from the project. Do not edit the state files or receipts by hand. Incompatible manifest and state types or versions are rejected with exit code 2. Existing files are preserved without migration or deletion. Failure recovery additionally requires the versioned recovery snapshot and verifiable receipts, including worker and configuration evidence.
+Batch state is owned exclusively by the local control-plane service in SQLite,
+separately from project files. Use the public CLI over the private Unix socket;
+never edit database records, receipts or coordination artifacts by hand.
+Incompatible manifests and unsupported database schemas are refused intact.
+Only registered, backed-up, transactional schema migrations run at service startup. Recovery requires verified technical evidence and frozen scope.
+Each actual execution has a batch-local monotonic execution ID, including
+quota continuations. The agent submits its functional declaration using
+`few-chat2agent agent result submit [FILE]` (stdin when omitted), with the
+schema from `few-chat2agent agent result schema`. Execution identity is
+supplied automatically by the CLI. Native final messages are not functional
+authority.
 
 ## Failures and recovery
 
@@ -152,8 +162,8 @@ outcomes returns zero and has status `warning` if any task has warnings. The res
 so independently review available artifacts and acceptance checks before
 claiming verified completion. A conclusive insufficient result blocks its
 transitive dependents while independent admissible tasks continue. Technical
-uncertainty or cancellation stops new admissions. Active tasks drain; HUP,
-INT and TERM are forwarded to active supervisors. Failed or ambiguous
+uncertainty or cancellation stops new admissions. Active tasks drain. Disconnecting or interrupting the waiting CLI does not cancel
+server-owned work; use the scoped cancellation interface. Failed or ambiguous
 attempts are never retried automatically. A terminated supervisor may leave an
 `unknown` attempt, and a forced kill can prevent the usual END notification.
 
@@ -167,3 +177,14 @@ is blocked or deferred, do not report the overall plan as successful.
 
 - Batches reserve the union of resources across tasks using the strongest mode per root. External writes can prevent parallelism. Resume verifies saved roots, names, modes and identities before admission. Resource drift stops affected launches. Unconfirmed descendants may leave protective fences.
 - Batches use direct mode. Reject ambiguous nested roots, linked Git worktrees and unsupported mounts. Cooperative scopes cannot prevent independent writers. See `specs/runtime-batch-execution.md`.
+
+
+## Review acknowledgement
+
+After actually reviewing a terminal batch's functional results and available
+evidence, explicitly acknowledge its review using
+`few-chat2agent batch review <id>` in the verified conversation scope.
+This narrowly scoped metadata update is permitted during requested status
+review; it does not authorize implementation, recovery or deletion. Do not
+acknowledge merely reading a status or monitor snapshot. Report acknowledgement
+failure without automatic retry. Review does not certify functional success.
