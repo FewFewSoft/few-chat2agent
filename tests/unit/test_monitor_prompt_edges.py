@@ -27,9 +27,11 @@ class PromptEdges(unittest.TestCase):
                     tasks=[dict(id="task", project="/fixture", prompt=prompt)],
                 )
                 store.insert_batch(db, str(index), manifest, settings)
-            db.execute("UPDATE submissions SET direct=1, started_at=100")
+            db.execute("UPDATE submissions SET direct=1")
+            db.execute("UPDATE submissions SET started_at=100 WHERE id='0'")
         with patch.object(projection, "quota_view", return_value=monitor.QuotaView()):
             view = projection.monitor(store)
+            self.assertEqual([row["started"] for row in view["tasks"]], [100, None])
             self.assertEqual([row["prompt"] for row in view["tasks"]], prompts)
             self.assertEqual(view["tasks"][1]["label"], task_label(prompts[1]))
             full = json.dumps(view, ensure_ascii=False, separators=(",", ":"))
@@ -58,9 +60,7 @@ class PromptEdges(unittest.TestCase):
         label = "A" * 110 + "\r\x00\x9b\x7f\u2028\u2029"
         item = monitor.TaskView("p", label, "ChatGPT", 90, 105, "succeeded")
         snapshot = monitor.Snapshot((item,), (), ())
-        self.assertTrue(
-            tui.lines(snapshot, 110)[-1].text.endswith("  p")
-        )
+        self.assertTrue(tui.lines(snapshot, 110)[-1].text.endswith("  p"))
         focus = tui.FocusNotice()
         focus.report(False, 100)
         focus.observe(snapshot, 110)

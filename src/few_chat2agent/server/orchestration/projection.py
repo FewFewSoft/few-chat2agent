@@ -371,10 +371,10 @@ def monitor(store):
                     ).fetchone()
                     tasks.append(
                         TaskView(
-                            clean(row["project"], 80),
+                            clean(row["project"], len(row["project"])),
                             label,
                             backend.capitalize(),
-                            started or now,
+                            started,
                             finished,
                             "quota wait" if row.get("waiting") else row["status"],
                             prompt=prompt,
@@ -382,8 +382,15 @@ def monitor(store):
                     )
                 else:
                     projects = ", ".join(
-                        dict.fromkeys(clean(row["project"], 80) for row in rows)
+                        clean(project, len(project))
+                        for project in dict.fromkeys(row["project"] for row in rows)
                     )
+                    event = db.execute(
+                        """SELECT timestamp FROM batch_events
+                        WHERE batch_id=? AND kind='submitted' ORDER BY id LIMIT 1""",
+                        (batch,),
+                    ).fetchone()
+                    submitted = event[0] if event else None
                     running = {row["id"] for row in rows if row["status"] == "running"}
                     prompt = next(
                         (
@@ -393,17 +400,27 @@ def monitor(store):
                         ),
                         None,
                     )
+                    done = sum(row["status"] in TERMINAL for row in rows)
+                    accepted = None
+                    if finished is not None and done == len(rows) == len(manifest):
+                        accepted = sum(
+                            row["status"] in scheduler.ACCEPTED for row in rows
+                        )
                     batches.append(
                         BatchView(
                             batch,
                             projects,
                             current,
-                            sum(row["status"] in TERMINAL for row in rows),
-                            len(rows),
+                            done,
+                            len(manifest),
                             view["status"] if finished is not None else None,
-                            started or now,
+                            started if started is not None else submitted,
                             finished,
                             prompt=prompt,
+                            submitted=submitted,
+                            pending=sum(row["status"] == "pending" for row in rows),
+                            unknown=sum(row["status"] == "unknown" for row in rows),
+                            accepted=accepted,
                         )
                     )
             except (ValueError, TypeError, KeyError, IndexError):

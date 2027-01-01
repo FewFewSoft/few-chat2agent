@@ -37,12 +37,23 @@ def progress(row, width=20):
     done = row.done * width // max(1, row.maximum)
     active = (row.done + row.current) * width // max(1, row.maximum) - done
     bar = "█" * done + "▓" * active + "░" * (width - done - active)
-    return f"{bar}  [{row.current}/{row.done}/{row.maximum}]"
+    pending = row.pending if row.pending is not None else "?"
+    counters = f"🔄 {row.current} ✅ {row.done} 🕒 {pending}"
+    if row.unknown:
+        counters += f" ❓ {row.unknown}"
+    return f"{bar}  {counters}"
+
+
+def started_age(started, now):
+    if not valid_timestamp(started) or started > now:
+        return ""
+    age = format_duration(int(now - started), max_units=1)
+    return f"  ⏳ Started {age} ago"
 
 
 def date_label(finished):
-    if finished is None:
-        return "—".ljust(19)
+    if not valid_timestamp(finished):
+        return "—"
     return time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(finished))
 
 
@@ -284,27 +295,30 @@ def lines(snapshot, now):
         rows.append(Line(f"{snapshot.quota.engine} USAGE".strip(), "heading"))
         rows.extend(Line(line) for line in snapshot.quota.rows)
         rows.append(Line(""))
-    rows.extend(Line(f"! {message}", "warning") for message in snapshot.errors)
+    for message in snapshot.errors:
+        if message.startswith(
+            ("Unconfirmed execution for ", "Unavailable evidence for ")
+        ):
+            message = message.partition(" for ")[0]
+        rows.append(Line(f"! {message}", "warning"))
     active, recent = work_sections(snapshot)
 
     rows.append(Line("ACTIVE", "heading"))
     if not active and snapshot.active_count is not None:
         rows.append(Line("  No active work", "muted"))
-    for _, item in sorted(active, key=lambda pair: pair[0], reverse=True):
+    for _, item in sorted(active, key=lambda pair: pair[0] or 0, reverse=True):
         if isinstance(item, monitor.BatchView):
             rows.append(
-                Line(
-                    f"  ◆ Batch    {display_projects(item.projects)}  ·  {item.id[:12]}",
-                    "active",
-                )
+                Line(f"  ◆ Batch    {display_projects(item.projects)}", "active")
             )
-            rows.append(Line(f"    {progress(item)}", "active"))
+            age = started_age(item.submitted, now)
+            rows.append(Line(f"    {progress(item)}{age}", "active"))
         else:
-            duration = format_duration(max(0, int(now - item.started)))
+            age = started_age(item.started, now)
             status = f"  {item.status.upper()}" if item.status != "running" else ""
             rows.append(
                 Line(
-                    f"  {kind_icon(item)} {item.mode:<8} {display_project(item.project)}  ·  {duration}{status}",
+                    f"  {kind_icon(item)} {item.mode:<8} {display_project(item.project)}{age}{status}",
                     tone(item.status),
                 )
             )
@@ -319,49 +333,54 @@ def completion_lines(recent):
     if not recent:
         return [Line("  No recent completions", "muted")]
     entries = []
-    for _, item in sorted(recent, key=lambda pair: pair[0], reverse=True):
+    for _, item in sorted(recent, key=lambda pair: pair[0] or 0, reverse=True):
+        status = (item.status or "unknown").upper()
         if isinstance(item, monitor.BatchView):
-            status = item.status or "unknown"
-            entries.append(
-                (
-                    date_label(item.finished),
-                    "◆ Batch",
-                    status.upper(),
-                    f"[{item.current}/{item.done}/{item.maximum}]",
-                    display_projects(item.projects),
-                    tone(status),
-                    status == "unknown",
-                )
-            )
+            kind = "◆ Batch"
+            accepted, total = item.accepted, item.maximum
+            started = item.submitted
+            detail = display_projects(item.projects)
         else:
-            assert item.finished is not None
-            duration = format_duration(max(0, int(item.finished - item.started)))
-            status = {"succeeded": "✓", "failed": "✗"}.get(
-                item.status, item.status.upper()
-            )
-            entries.append(
-                (
-                    date_label(item.finished),
-                    f"{kind_icon(item)} {item.mode}",
-                    status,
-                    f"⌛ {duration}",
-                    display_project(item.project),
-                    tone(item.status),
-                    False,
-                )
-            )
+            kind = f"{kind_icon(item)} {item.mode}"
+            total = 1
+            accepted = None
+            if status in ("SUCCEEDED", "WARNING"):
+                accepted = 1
+            elif status in ("FAILED", "PARTIAL", "BLOCKED", "SKIPPED", "ABORTED"):
+                accepted = 0
+            started = item.started
+            detail = display_project(item.project)
+
+        ratio = "—"
+        if (
+            status != "UNKNOWN"
+            and accepted is not None
+            and total > 0
+            and 0 <= accepted <= total
+        ):
+            marker = "✅" if accepted == total else "❌"
+            ratio = f"{marker} {accepted}/{total}"
+        duration = "—"
+        if (
+            valid_timestamp(started)
+            and valid_timestamp(item.finished)
+            and item.finished >= started
+        ):
+            duration = f"⌛ {format_duration(int(item.finished - started))}"
+        columns = (date_label(item.finished), kind, status, ratio, duration)
+        entries.append((columns, detail, tone(item.status), status == "UNKNOWN"))
+
     widths = [
-        max(cell_width(entry[1]) for entry in entries),
-        max(cell_width(entry[2]) for entry in entries),
-        max(cell_width(entry[3]) for entry in entries),
+        max(cell_width(value) for value in column)
+        for column in zip(*(entry[0] for entry in entries), strict=True)
     ]
     rows = []
-    for timestamp, kind, status, duration, detail, style, unconfirmed in entries:
-        columns = "  ".join(
+    for columns, detail, style, unconfirmed in entries:
+        padded = "  ".join(
             pad_cells(value, width)
-            for value, width in zip((kind, status, duration), widths, strict=True)
+            for value, width in zip(columns, widths, strict=True)
         )
-        rows.append(Line(f"  {timestamp}  {columns}  {detail}", style))
+        rows.append(Line(f"  {padded}  {detail}", style))
         if unconfirmed:
             rows.append(Line("    Execution evidence unconfirmed", "warning"))
     return rows

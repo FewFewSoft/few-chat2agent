@@ -123,18 +123,36 @@ symbolic links or shorten other users' home directories. Use icons and status
 colors where supported, with a monochrome fallback. Do not duplicate the
 title counter in the ACTIVE heading. Display real local completion date and
 time when available, without relative completion age for tasks or batches.
-Prefix standalone task execution durations with `⌛`; show `✓` for success
-and `✗` for failure, retaining other outcome labels and colors.
-Size history columns to the actual mode, outcome and duration/count values
-rather than reserved fixed widths. Keep one row per completion (plus existing
-unconfirmed evidence notes), accessible by horizontal scrolling, and all
-eligible history without a fixed row-count cap.
+Use uppercase textual outcome labels and existing status colors for batches
+and standalone tasks alike (including SUCCEEDED and FAILED).
+Display history columns in this order: local completion timestamp, existing
+type icon and mode, final outcome, acceptance ratio, elapsed duration, and
+project inventory. The ratio is `✅ a/b` when all tasks are functionally accepted
+and `❌ a/b` otherwise; count only SUCCEEDED and WARNING in the numerator and all
+manifest tasks in the denominator. A standalone task uses the same rule with
+a denominator of one. Do not equate terminal state with functional acceptance.
+Preserve unknown evidence and never invent an acceptance result.
+Prefix final durations with `⌛ `; use the actual completion timestamp minus
+the start timestamp, with the original committed submission timestamp as
+the origin for a batch. Do not fabricate missing historical timestamps or
+durations. Use the existing shared duration formatter: up to two largest
+nonzero units, truncated without rounding, natural spacing, and `0s` for zero.
+Size history columns to their actual content using terminal cell widths.
+Keep one row per completion (plus existing unconfirmed evidence notes),
+accessible by horizontal scrolling, and all eligible history without a
+fixed row-count cap.
 
 ### Work row display
 
 Do not show task prompts, notice labels or prompt-unavailable placeholders in
-ACTIVE or RECENT COMPLETIONS, for standalone tasks or batches. Keep one row
-per active standalone task and two rows per active batch (heading and progress).
+ACTIVE or RECENT COMPLETIONS, for standalone tasks or batches. Do not display batch identifiers or introduce short descriptions.
+Keep one row per active standalone task and two rows per active batch
+(heading and progress). Show `⏳ Started 12m ago` (example) on the standalone
+row or after the batch progress counters. Use the actual standalone start
+timestamp or the batch's original committed submitted event, including
+scheduler waiting time. Show one largest nonzero unit without rounding
+(`0s` for zero); use the existing shared duration formatter. If the origin
+is unavailable, omit the age instead of substituting the current time.
 Keep completion rows and their existing evidence notes. Preserve the full
 project inventory, horizontal scrolling, status, quota, ordering, counts and
 the separate P refresh-prompt view. Stored prompts and notification/broadcast
@@ -162,9 +180,16 @@ notices without completion leave the active view after 24 hours. An
 unverified unfinished agent notice appears as unknown. Batch children
 contribute to their batch summary without separate task rows.
 
-For each active batch display a bar and `[current/done/max]`: running workers,
-confirmed terminal rows (including aborted, blocked and skipped), and total
-manifest tasks. Pending and unknown rows do not count as done. Do not display
+For each active batch preserve the existing progress bar and replace the
+triplet with `🔄 1 ✅ 2 🕒 2` (example): running tasks, confirmed terminal tasks
+(including aborted, blocked and skipped), and pending tasks. Always display
+these three counters, including zero. Separate each counter and history ratio
+emoji from its value with one ASCII space; keep the terminal title unchanged.
+Show `❓ N` only for a positive number of
+unknown tasks. Derive counts from authoritative projected task states, not
+by assuming all non-running, non-terminal tasks are pending. Retain the total
+internally for the progress bar, but do not display a redundant total.
+Pending and unknown rows do not count as done. Do not display
 a global result while execution is active, a worker is running or
 supervisor activity cannot be verified. Use service evidence. A pending batch remains under scheduler control and has no final status.
 Use the service projection for result precedence.

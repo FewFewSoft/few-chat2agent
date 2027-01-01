@@ -17,7 +17,7 @@ class TaskView:
     project: str
     label: str
     mode: str
-    started: float
+    started: float | None
     finished: float | None
     status: str
     prompt: str | None = field(default=None, compare=False)
@@ -32,10 +32,14 @@ class BatchView:
     done: int
     maximum: int
     status: str | None
-    updated: float
+    updated: float | None
     finished: float | None = None
     prompt: str | None = field(default=None, compare=False)
     prompt_unavailable: bool = field(default=False, compare=False)
+    submitted: float | None = field(default=None, compare=False)
+    pending: int | None = field(default=None, compare=False)
+    unknown: int | None = field(default=None, compare=False)
+    accepted: int | None = field(default=None, compare=False)
 
 
 @dataclass(frozen=True)

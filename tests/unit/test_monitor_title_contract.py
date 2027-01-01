@@ -58,6 +58,20 @@ class MonitorTitleContractTests(unittest.TestCase):
         # Even indistinguishable confirmed rows count as two occurrences.
         twin = monitor.TaskView("p", "same", "ChatGPT", 99, 102, "failed")
         batch = monitor.BatchView("b", "p", 0, 2, 2, "succeeded", 105, 107)
+        enriched = monitor.BatchView(
+            "b",
+            "p",
+            0,
+            2,
+            2,
+            "succeeded",
+            105,
+            107,
+            submitted=98,
+            pending=0,
+            unknown=0,
+            accepted=2,
+        )
         legacy = monitor.BatchView("old", "p", 0, 1, 1, "unknown", 107)
 
         def snap(tasks, batches=(), count=0):
@@ -69,8 +83,8 @@ class MonitorTitleContractTests(unittest.TestCase):
             snap((twin, old, twin)),
             monitor.Snapshot((), (), ("Control plane unavailable",), active_count=None),
             snap((old, twin, twin), (batch, legacy)),
-            snap((old, twin, twin), (batch, legacy)),
-            snap((old, twin, twin), (batch, legacy)),
+            snap((old, twin, twin), (enriched, legacy)),
+            snap((old, twin, twin), (enriched, legacy)),
         )
         keys = (591, -1, -1, -1, 591, 590, ord("q"))
         step = 0

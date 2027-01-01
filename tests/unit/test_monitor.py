@@ -261,14 +261,34 @@ class MonitorTests(unittest.TestCase):
                 monitor.TaskView("done", "standalone", "Codex", 90, 110, "succeeded"),
             ),
             (
-                monitor.BatchView(batch_id, "active-batch", 3, 2, 5, None, 100),
                 monitor.BatchView(
-                    batch_id, "blocked-batch", 0, 3, 4, "blocked", 111, 111
+                    batch_id,
+                    "active-batch",
+                    1,
+                    2,
+                    5,
+                    None,
+                    100,
+                    submitted=50,
+                    pending=2,
+                    unknown=0,
+                ),
+                monitor.BatchView(
+                    batch_id,
+                    "blocked-batch",
+                    0,
+                    4,
+                    4,
+                    "blocked",
+                    111,
+                    111,
+                    submitted=50,
+                    accepted=2,
                 ),
                 monitor.BatchView(batch_id, "legacy-batch", 0, 3, 4, "unknown", 109),
             ),
             (),
-            active_count=4,
+            active_count=2,
         )
         rows = tui.lines(snap, 120)
         separator = next(
@@ -278,7 +298,10 @@ class MonitorTests(unittest.TestCase):
         self.assertIn("ACTIVE", active)
         self.assertNotIn("ACTIVE  (", active)
         self.assertIn("active-batch", active)
-        self.assertIn("[3/2/5]", active)
+        self.assertIn("████████▓▓▓▓░░░░░░░░  🔄 1 ✅ 2 🕒 2  ⏳ Started 1m ago", active)
+        self.assertNotIn("❓", active)
+        self.assertNotIn(batch_id[:12], active)
+        self.assertIn("⏳ Started 20s ago", active)
         self.assertIn("ChatGPT", active)
         self.assertNotIn("ChatGPT  ● Working", active)
         self.assertNotIn("BLOCKED", active)
@@ -287,10 +310,11 @@ class MonitorTests(unittest.TestCase):
         self.assertIn(tui.date_label(111), blocked.text)
         self.assertNotIn("ago", blocked.text)
         self.assertEqual(blocked.tone, "warning")
+        self.assertIn("BLOCKED    ❌ 2/4  ⌛ 1m 1s", blocked.text)
         done = next(row for row in recent if row.text.endswith("  done"))
         self.assertIn(tui.date_label(110), done.text)
         self.assertNotIn("ago", done.text)
-        self.assertIn("✓", done.text)
+        self.assertIn("SUCCEEDED  ✅ 1/1", done.text)
         self.assertIn("⌛ 20s", done.text)
         self.assertEqual(done.tone, "success")
         legacy = next(row for row in recent if "legacy-batch" in row.text)
@@ -302,12 +326,74 @@ class MonitorTests(unittest.TestCase):
         self.assertIn(
             "Execution evidence unconfirmed", [row.text.strip() for row in recent]
         )
-        self.assertEqual(tui.title_summary(snap, 120).text(), "🤖4")
+        self.assertEqual(tui.title_summary(snap, 120).text(), "🤖2")
         # A legacy batch can remain visible even after the 24-hour title window.
         self.assertEqual(
             tui.title_summary(snap, 111 + TTL).text(),
-            "🤖4",
+            "🤖2",
         )
+
+    def test_progress_unknown_and_missing_origins_preserve_order(self):
+        batch = monitor.BatchView(
+            "hidden",
+            "queued",
+            0,
+            0,
+            2,
+            None,
+            100,
+            submitted=10,
+            pending=1,
+            unknown=1,
+        )
+        legacy = monitor.BatchView("old", "legacy", 1, 0, 2, None, 90)
+        task = monitor.TaskView("missing", "", "Codex", None, None, "pending")
+        snapshot = monitor.Snapshot(
+            (task,), (legacy, batch), ("Unconfirmed execution for hidden",)
+        )
+        lines = [row.text for row in tui.lines(snapshot, 3671)]
+        active = lines[lines.index("ACTIVE") + 1 : lines.index(tui.RECENT_HEADING)]
+        self.assertIn("queued", active[0])
+        self.assertTrue(active[1].endswith("🔄 0 ✅ 0 🕒 1 ❓ 1  ⏳ Started 1h ago"))
+        self.assertIn("legacy", active[2])
+        self.assertTrue(active[3].endswith("🔄 1 ✅ 0 🕒 ?"))
+        self.assertIn("missing", active[4])
+        self.assertNotIn("Started", active[4])
+        self.assertNotIn("hidden", "\n".join(lines))
+        self.assertIn("! Unconfirmed execution", lines)
+
+    def test_history_acceptance_duration_and_absent_evidence(self):
+        tasks = (
+            monitor.TaskView("first", "", "Codex", None, 100, "failed"),
+            monitor.TaskView("second", "", "ChatGPT", 101, 101, "warning"),
+        )
+        batches = (
+            monitor.BatchView(
+                "b",
+                "third",
+                0,
+                2,
+                2,
+                "warning",
+                4000,
+                4001.9,
+                submitted=100,
+                accepted=2,
+            ),
+            monitor.BatchView("old", "legacy", 0, 2, 2, "succeeded", 90, 99),
+        )
+        history = tui.lines(monitor.Snapshot(tasks, batches, ()), 4100)[-4:]
+        self.assertEqual(
+            [row.text.split()[-1] for row in history],
+            ["third", "second", "first", "legacy"],
+        )
+        self.assertIn("✅ 2/2  ⌛ 1h 5m", history[0].text)
+        self.assertIn("✅ 1/1  ⌛ 0s", history[1].text)
+        self.assertIn("❌ 0/1", history[2].text)
+        self.assertNotIn("⌛", history[2].text)
+        self.assertNotIn("⌛", history[3].text)
+        self.assertNotIn("✅", history[3].text)
+        self.assertNotIn("❌", history[3].text)
 
     def test_project_paths_are_shortened_only_for_display(self):
         home = "/home/fixture"
@@ -336,8 +422,8 @@ class MonitorTests(unittest.TestCase):
         expected = ", ".join(("~/project", outside, relative, "~"))
         self.assertTrue(any("◆ Batch    " + expected in row for row in active))
         self.assertTrue(any("◆ Batch" in row and expected in row for row in recent))
-        self.assertTrue(any("Codex    ~/project  ·" in row for row in active))
-        self.assertTrue(any("ChatGPT  ~  ·" in row for row in active))
+        self.assertTrue(any("Codex    ~/project  ⏳" in row for row in active))
+        self.assertTrue(any("ChatGPT  ~  ⏳" in row for row in active))
         self.assertTrue(any(row.endswith("  ~/project") for row in recent))
         self.assertTrue(any(outside in row for row in recent))
         self.assertEqual(snapshot.tasks[0].project, inside)
@@ -353,8 +439,8 @@ class MonitorTests(unittest.TestCase):
         success, failed = rows[-2:]
         self.assertNotIn(label, success.text)
         self.assertNotIn("short", failed.text)
-        self.assertIn("✓  ⌛ 10s", success.text)
-        self.assertIn("✗  ⌛ 9s", failed.text)
+        self.assertIn("SUCCEEDED  ✅ 1/1  ⌛ 10s", success.text)
+        self.assertIn("FAILED     ❌ 0/1  ⌛ 9s", failed.text)
         self.assertEqual(
             tui.cell_width(success.text.removesuffix("p")),
             tui.cell_width(failed.text.removesuffix("p")),

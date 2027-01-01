@@ -173,6 +173,8 @@ class StoreTests(unittest.TestCase):
                 (batch["current"], batch["done"], batch["maximum"]), (1, 0, 2)
             )
             self.assertIsNone(batch["status"])
+            self.assertEqual((batch["pending"], batch["unknown"]), (1, 0))
+            self.assertIsNone(batch["accepted"])
             self.assertEqual(view["version"], 2)
             self.assertEqual(batch["prompt"], "A")
             notices.end(self.store, token, Completion(manual=True, exit_code=7), None)
@@ -184,6 +186,8 @@ class StoreTests(unittest.TestCase):
             self.assertTrue(view["errors"])
             self.assertIsNone(view["batches"][0]["status"])
             self.assertIsNone(view["batches"][0]["prompt"])
+            self.assertEqual(view["batches"][0]["pending"], 1)
+            self.assertEqual(view["batches"][0]["unknown"], 1)
             clock.return_value += projection.TTL
             view = projection.monitor(self.store)
             self.assertEqual(view["tasks"], ())
@@ -213,6 +217,7 @@ class StoreTests(unittest.TestCase):
         )
         with self.store.transaction() as db:
             self.store.insert_batch(db, "batch", manifest, self.settings)
+            db.execute("UPDATE batch_events SET timestamp=50 WHERE kind='submitted'")
             db.execute("UPDATE submissions SET started_at=100 WHERE id='batch'")
         task_rows = [
             {"id": "first", "project": "/fixture", "status": "running"},
@@ -226,6 +231,8 @@ class StoreTests(unittest.TestCase):
         ):
             view = projection.monitor(self.store)
             self.assertEqual(view["version"], 2)
+            self.assertEqual(view["batches"][0]["submitted"], 50)
+            self.assertEqual(view["batches"][0]["updated"], 100)
             self.assertEqual(
                 view["batches"][0]["prompt"], manifest["tasks"][0]["prompt"]
             )
@@ -241,9 +248,54 @@ class StoreTests(unittest.TestCase):
             with self.store.transaction() as db:
                 db.execute("UPDATE submissions SET completed_at=109 WHERE id='batch'")
             view = projection.monitor(self.store)
+            self.assertEqual(view["batches"][0]["accepted"], 1)
             self.assertEqual(
                 view["batches"][0]["prompt"], manifest["tasks"][0]["prompt"]
             )
+
+    def test_monitor_origin_includes_queue_and_cancellation_before_start(self):
+        manifest = dict(
+            MANIFEST,
+            tasks=[
+                dict(task, project="/fixture/" + task["id"] * 30)
+                for task in MANIFEST["tasks"]
+            ],
+        )
+        with self.store.transaction() as db:
+            self.store.insert_batch(db, "batch", manifest, self.settings)
+            db.execute("UPDATE batch_events SET timestamp=100 WHERE kind='submitted'")
+            db.execute(
+                "INSERT INTO batch_events(batch_id,timestamp,kind) "
+                "VALUES ('batch',150,'submitted')"
+            )
+        with (
+            patch.object(projection, "quota_view", return_value=monitor.QuotaView()),
+            patch.object(projection.time, "time", return_value=161),
+        ):
+            queued = projection.monitor(self.store)["batches"][0]
+            self.assertEqual(queued["submitted"], 100)
+            self.assertEqual(queued["pending"], 2)
+            self.assertEqual(
+                set(queued["projects"].split(", ")),
+                {task["project"] for task in manifest["tasks"]},
+            )
+            with self.store.transaction() as db:
+                db.execute("UPDATE submissions SET cancelled=1")
+                db.execute("UPDATE tasks SET state='aborted'")
+                scheduler.settle(db, "batch")
+            cancelled = projection.monitor(self.store)["batches"][0]
+            self.assertEqual(cancelled["status"], "aborted")
+            self.assertEqual((cancelled["done"], cancelled["accepted"]), (2, 0))
+            snapshot = monitor.Snapshot((), (monitor.BatchView(**cancelled),), ())
+            self.assertIn(
+                "ABORTED  ❌ 0/2  ⌛ 1m 1s", tui.lines(snapshot, 200)[-1].text
+            )
+            with self.store.transaction() as db:
+                db.execute("DELETE FROM batch_events WHERE kind='submitted'")
+                db.execute("UPDATE submissions SET started_at=130")
+            missing = projection.monitor(self.store)["batches"][0]
+            self.assertIsNone(missing["submitted"])
+            self.assertEqual(missing["updated"], 130)
 
     def test_monitor_counts_verified_workers_across_boot_reconciliation(self):
         dispatcher = scheduler.Scheduler(self.store)
@@ -339,21 +391,33 @@ class StoreTests(unittest.TestCase):
             "aborted",
             "blocked",
         )
+        tasks = [dict(id=state, project="/fixture", prompt=state) for state in terminal]
         with self.store.transaction() as db:
-            self.publish(db)
+            self.store.insert_batch(
+                db, "batch", dict(MANIFEST, tasks=tasks), self.settings
+            )
         with (
             patch.object(projection, "quota_view", return_value=monitor.QuotaView()),
             patch.object(projection, "report") as report,
         ):
             report.return_value = dict(
                 status="failed",
-                tasks=[dict(status=state, project="/fixture") for state in terminal],
+                tasks=[dict(task, status=task["id"]) for task in tasks],
             )
             view = projection.monitor(self.store)
             self.assertEqual(view["active_count"], 0)
             self.assertEqual(view["batches"][0]["done"], len(terminal))
+            self.assertIsNone(view["batches"][0]["accepted"])
+            with self.store.transaction() as db:
+                db.execute(
+                    "UPDATE submissions SET completed_at=?", (projection.time.time(),)
+                )
+            batch = projection.monitor(self.store)["batches"][0]
+            self.assertEqual(
+                (batch["done"], batch["accepted"], batch["maximum"]), (7, 2, 7)
+            )
         with self.store.transaction() as db:
-            db.execute("UPDATE tasks SET state='succeeded' WHERE id='first'")
+            db.execute("UPDATE tasks SET state='succeeded' WHERE id='succeeded'")
         with patch.object(projection, "quota_view", return_value=monitor.QuotaView()):
             view = projection.monitor(self.store)
             self.assertIsNone(view["active_count"])

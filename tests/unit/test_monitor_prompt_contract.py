@@ -44,7 +44,7 @@ class MonitorPromptContractTests(unittest.TestCase):
         split = lines.index(tui.RECENT_HEADING)
         active_rows, recent_rows = lines[:split], lines[split + 1 :]
         index = next(i for i, line in enumerate(active_rows) if "◆ Batch" in line)
-        self.assertEqual(active_rows[index], "  ◆ Batch    ~/p  ·  " + "a" * 12)
+        self.assertEqual(active_rows[index], "  ◆ Batch    ~/p")
         self.assertEqual(active_rows[index + 1], "    " + tui.progress(active))
         self.assertEqual(
             len([line for line in active_rows if line.startswith("  ")]), 3
@@ -70,7 +70,7 @@ class MonitorPromptContractTests(unittest.TestCase):
     def test_active_only_overflow_scrolls_without_moving_headings(self):
         screen = Mock()
         screen.getmaxyx.return_value = (12, 80)
-        long = "  [1/2/5] " + "X" * 150 + "TAIL"
+        long = "  🔄 1 ✅ 2 🕒 2 " + "X" * 150 + "TAIL"
         body = [
             tui.Line("CODEX USAGE"),
             tui.Line("quota"),
