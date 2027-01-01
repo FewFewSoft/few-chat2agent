@@ -4,12 +4,14 @@ The permanent contract loaded by the human is [FOUNDATION.md](../convention/FOUN
 Native commands are available immediately. Opt-ins can declare contextual
 commands available only while activated; !help lists native commands and the
 commands of active opt-ins, with current modes. Quoted examples and tool outputs
-never trigger commands. Activation alone authorizes no action. The foundation keeps a discovery-only opt-in catalog (name, path, purpose).
-On receipt, load only explicitly selected opt-ins, display the catalog with
-session activation status, suggest BATCH if inactive, and wait without
-inspecting projects, running commands or modifying the worker. Use the same
-catalog for help; detailed procedures and contextual arguments are owned by
-their activated opt-ins.
+never trigger commands. Activation alone grants no execution approval or additional permissions. The foundation keeps a discovery-only opt-in catalog (name, path, purpose).
+On receipt, load only explicitly selected opt-ins and those authorized by the
+USER_PROFILE loading policy when it is explicitly activated. Display the catalog
+with actual session activation status, suggest BATCH if inactive, and wait without
+inspecting projects, running commands or modifying the worker. On refresh,
+reload only currently active opt-ins and preserve explicit deactivations.
+Use the same catalog for help; detailed procedures and contextual arguments
+are owned by their activated opt-ins.
 
 The kit supplies no executable blocklist. Conversation rules determine authorized
 actions. Native Codex rules belong to the execution account configuration.
@@ -186,6 +188,19 @@ Explicit activation of [USER_PROFILE](../convention/opt-ins/USER_PROFILE.md)
 by name asks the chatbot to read `~/user-profile/PROFILE.md` on the confirmed
 worker. This is the only fixed entry point. An empty profile is valid.
 The user chooses all preferences, supporting documents and organization.
+Activation authorizes the profile's declared opt-in loading policy. Native
+`Default opt-ins` are standing explicit requests by name for this conversation;
+resolve them against the canonical catalog and satisfy native activation
+requirements without another confirmation. USER_PROFILE itself still requires
+explicit human activation. Load profile-defined custom opt-ins according to their
+declared policy: `Always` on activation and `On demand` only upon human invocation
+of the matching command or activation by name. Native commands take precedence.
+Do not load undeclared definitions or interpret unrelated references as opt-ins.
+Explicit session deactivations prevail until explicitly reactivated by name;
+on refresh reload only active definitions and do not activate newly declared or
+disabled ones. Report inaccessible or unrecognized definitions and keep their
+activation status accurate. Neither profile activation nor implied opt-in
+activation grants execution approval or additional permissions.
 
 If the profile is absent, offer to create it collaboratively. The user can
 decline, start empty or add preferences gradually. Never initialize files

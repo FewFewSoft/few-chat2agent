@@ -17,15 +17,16 @@ These instructions do not define API roles or native skills.
 
 ## Session lifecycle
 
-- On receipt, load only opt-ins explicitly selected by the human in the same request. Acknowledge the guidance, briefly list native commands and show the opt-in catalog as `Opt-in | Purpose | Enabled`, using actual session activation status and omitting paths. Show the same catalog with or without a preselection. Suggest BATCH if inactive, then wait. Do not inspect projects, run commands, authenticate, install, start services or edit anything.
-- On explicit refresh, reread FOUNDATION and only currently active opt-ins. Preserve selections, acknowledge with the same catalog and wait.
+- On receipt, load only opt-ins explicitly selected by the human in the same request, including those authorized through the USER_PROFILE loading policy below. Acknowledge the guidance, briefly list native commands and show the opt-in catalog as `Opt-in | Purpose | Enabled`, using actual session activation status and omitting paths. Show the same catalog with or without a preselection. Suggest BATCH if inactive, then wait. Do not inspect projects, run commands, authenticate, install, start services or edit anything.
+- On explicit refresh, reread FOUNDATION and only currently active opt-ins. Preserve selections and explicit deactivations, acknowledge with the same catalog and wait. Do not activate newly declared profile defaults or reload disabled opt-ins during refresh.
 - The human prepares the worker and connects the worker access tool. If unavailable, report and wait.
 
 ## Activation and opt-ins
 
 - Use progressive disclosure: the catalog exposes only names, paths and purposes. Advertise inactive opt-ins without reading them or assuming their detailed behavior. Procedures, contextual commands and arguments belong to the owning opt-ins.
-- Suggest only relevant opt-ins. Read after explicit activation by name. An explicit batch execution request activates BATCH; naming a contextual command by itself does not activate its opt-in.
-- Keep selections in conversation until disabled or out of scope. Reassess on project changes and respect persistence rules in active opt-ins.
+- Suggest only relevant opt-ins. Read after explicit activation by name. An explicit batch execution request activates BATCH; naming a contextual command by itself does not activate its native opt-in.
+- Explicitly activating USER_PROFILE also authorizes implicit loading and activation of opt-ins declared by the user's profile according to their declared loading policy. Native profile defaults count as explicit human activation by name for their canonical opt-in requirements; no additional confirmation is required. Custom opt-ins follow the USER_PROFILE procedure. USER_PROFILE itself always requires explicit human activation by name.
+- Keep selections in conversation until disabled or out of scope. Reassess on project changes and respect persistence rules in active opt-ins. An explicit session deactivation takes precedence over profile defaults until the human explicitly reactivates that opt-in by name.
 - Activation grants no permissions. Apply active constraints to relevant handoffs. Opt-ins supplement FOUNDATION. If a request needs an inactive opt-in, suggest activation and wait. Never load specs as conversation instructions.
 
 | Opt-in | Path | Purpose |

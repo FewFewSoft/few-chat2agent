@@ -359,6 +359,34 @@ class CommandsDocumentationTests(unittest.TestCase):
         self.assertIn("Obtain explicit approval before creating or changing", skill)
         self.assertIn("Obtain separate approval for project instruction changes", skill)
 
+    def test_user_profile_authorizes_declared_implicit_opt_ins(self):
+        foundation = " ".join(FOUNDATION.read_text().split())
+        profile = (ROOT / "convention/opt-ins/USER_PROFILE.md").read_text()
+        profile = " ".join(profile.split())
+        for rule in (
+            "authorizes implicit loading and activation",
+            "Native profile defaults count as explicit human activation by name",
+            "no additional confirmation is required",
+            "USER_PROFILE itself always requires explicit human activation by name",
+            "explicit session deactivation takes precedence over profile defaults",
+            "Do not activate newly declared profile defaults",
+        ):
+            with self.subTest(rule=rule):
+                self.assertIn(rule, foundation)
+        for rule in (
+            "`Default opt-ins` list as standing explicit requests",
+            "canonical FOUNDATION catalog",
+            "load `Always` definitions on USER_PROFILE activation",
+            "Load `On demand` definitions only when the human invokes",
+            "Native commands and project rules take precedence",
+            "Do not interpret unrelated profile references as opt-in declarations",
+            "currently active definitions only",
+            "Implicit activation grants no additional permissions "
+            "or execution approval",
+        ):
+            with self.subTest(rule=rule):
+                self.assertIn(rule, profile)
+
     def test_user_profile_has_one_fixed_entry_point(self):
         skill = (ROOT / "convention/opt-ins/USER_PROFILE.md").read_text()
         spec = (ROOT / "specs/workflow-commands.md").read_text()
