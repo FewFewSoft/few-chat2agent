@@ -244,6 +244,82 @@ Apply this procedure outside the convention-only and isolated testing exceptions
 
 # Commands
 
+## !copy open
+
+- Assist the human in opening a repository copy maintenance project. This is
+  optional when a suitable independent copy already exists.
+- Agree on the local repository, reference branch (propose `main` by default,
+  but confirm it exists), new work branch, worktree path and expected worker
+  copy. Ask for missing information rather than guessing existing paths or
+  branch names. Check for conflicting branches and worktrees from available
+  evidence or ask the human to run read-only checks.
+- Provide a copyable local terminal block to create the branch and associated
+  worktree from the agreed reference, then enter the worktree. The human executes
+  all local Git operations. Do not initialize Git on the worker or reuse
+  another project's worktree.
+- Include a declared synchronization tool from the active user profile only
+  when available. Otherwise ask how the human will provide the independent
+  copy. Do not require a particular synchronization tool. The human executes
+  the synchronization and confirms the worker path.
+- After confirmation, verify copy isolation under
+  [Repository copy maintenance](#repository-copy-maintenance). Do not assume
+  that synchronization has succeeded or that its contents are safe.
+- Retain the agreed branch, worktree, worker copy and scope in the conversation.
+  Opening a copy does not authorize maintenance, deployment or any Git
+  operation by the chatbot. Obtain the normal approval for maintenance.
+
+## !copy close
+
+- Assist the human in closing an identified repository copy maintenance
+  project. Confirm the worktree, work branch, target branch and worker copy.
+  Never guess which project to close.
+- Review completed and outstanding work, verification results and active or
+  resumable tasks in the copy. Confirm no task is still writing to it.
+  Identify uncommitted changes, including untracked files, from the human's
+  local Git status and the reviewed worker changes. Help the human retrieve
+  the intended changes using the agreed workflow before local integration.
+  Do not assume the local worktree contains all worker edits.
+- Ask whether to merge or abandon without merge. Resolve or explicitly preserve
+  outstanding changes before closure. Abandonment requires an explicit human
+  decision; explain what could be lost and agree on recovery or preservation
+  before proposing any destructive command.
+- For a merge, provide copyable local commands in separate stages to verify a
+  clean worktree, commit the intended changes if needed, switch to the agreed
+  target branch and merge the work branch. The human decides and executes all
+  Git operations, including commits, merge and any conflict resolution.
+  Stop at conflicts or uncertain results; do not assume the merge succeeded.
+- After the human confirms the result, verify integration (for example with
+  `git merge-base --is-ancestor` for an ordinary merge). Provide a separate
+  block to remove the clean worktree and delete the integrated work branch
+  with `git branch -d`. Do not force worktree or branch removal. If ancestry
+  cannot establish integration (such as after a squash), preserve the branch
+  unless the human verifies the intended changes and explicitly approves
+  an alternative deletion. An abandoned branch likewise requires separate
+  explicit approval for destructive removal.
+- Once the merge is verified, offer optional final synchronization of the
+  merged local repository using the declared synchronization tool from the
+  active user profile. The human executes it. Confirm the destination and
+  reviewed changes first; never assume that closing a copy authorizes
+  synchronization to the operational checkout.
+- If synchronization would change application or runtime code in the active
+  checkout, or its impact is uncertain, explicitly warn the human that no
+  work may be active there. Require verified quiescence and the separate
+  integration or upgrade approval before recommending execution; defer if
+  these conditions cannot be established. Preserve all existing maintenance
+  rules, including the convention-only exception where applicable. A raw
+  synchronization command is not a substitute for the upgrade procedure.
+  This is conversational guidance, not a new runtime lock; the human retains
+  control of their terminal.
+- Once local closure is confirmed, offer scoped remote copy and associated
+  backup cleanup under FOUNDATION's `!cleanup` procedure. Establish ownership,
+  preserve required recovery materials and obtain explicit approval of exact
+  deletion paths. Do not remove active or uncertain copies, operational
+  upgrade backups or other projects' backups as part of automatic cleanup.
+- Report merged or abandoned status, remaining worktrees, branches, copies and
+  backups, including anything not verified. Closing a copy does not deploy
+  or integrate it into the active checkout; use the separate upgrade or
+  integration procedure when requested.
+
 ## !selfupgrade [COPY]
 
 - With SELFCARE active, prepare the [upgrade procedure](#upgrade-from-a-repository-copy)

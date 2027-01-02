@@ -529,7 +529,7 @@ class CommandsDocumentationTests(unittest.TestCase):
                 r"(?m)^## (!.+)$",
                 without_code_fences((FOUNDATION.parent / reference).read_text()),
             ),
-            ["!selfupgrade [COPY]"],
+            ["!copy open", "!copy close", "!selfupgrade [COPY]"],
         )
         for rule in (
             "The command prepares the plan; normal GO authorizes its exact scope.",
@@ -545,6 +545,40 @@ class CommandsDocumentationTests(unittest.TestCase):
         ):
             with self.subTest(rule=rule):
                 self.assertIn(rule, opt_in)
+
+    def test_selfcare_copy_lifecycle_preserves_human_ownership(self):
+        opt_in = (FOUNDATION.parent / "opt-ins/SELFCARE.md").read_text()
+        commands = without_code_fences(opt_in).split("# Commands\n", 1)[1]
+        self.assertIn("## !copy open\n", commands)
+        self.assertIn("## !copy close\n", commands)
+        opening = commands.split("## !copy open\n", 1)[1]
+        opening, closing = opening.split("## !copy close\n", 1)
+        closing = closing.split("## !selfupgrade", 1)[0]
+        for rule in (
+            "reference branch",
+            "worktree",
+            "declared synchronization tool",
+            "human executes",
+            "verify copy isolation",
+        ):
+            with self.subTest(opening=rule):
+                self.assertIn(rule, " ".join(opening.split()))
+        for rule in (
+            "uncommitted changes",
+            "target branch",
+            "verify integration",
+            "git branch -d",
+            "abandon without merge",
+            "optional final synchronization",
+            "explicitly warn the human",
+            "verified quiescence",
+            "not a new runtime lock",
+            "explicit approval",
+            "!cleanup",
+            "does not deploy",
+        ):
+            with self.subTest(closing=rule):
+                self.assertIn(rule, " ".join(closing.split()))
 
     def test_selfcare_documents_concise_opt_in_template(self):
         opt_in = (FOUNDATION.parent / "opt-ins/SELFCARE.md").read_text()
