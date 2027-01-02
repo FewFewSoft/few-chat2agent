@@ -47,6 +47,7 @@ class CommandsDocumentationTests(unittest.TestCase):
             ("AGENTS.md", "convention/FOUNDATION.md"),
             ("convention/opt-ins/BATCH.md", "../FOUNDATION.md"),
             ("convention/opt-ins/SELFCARE.md", "../FOUNDATION.md"),
+            ("convention/opt-ins/TEST_DRIVEN_UI.md", "../FOUNDATION.md"),
             ("specs/workflow-commands.md", "../convention/FOUNDATION.md"),
         ):
             with self.subTest(path=path):
@@ -66,6 +67,7 @@ class CommandsDocumentationTests(unittest.TestCase):
                 "SELFCARE.md",
                 "SPEC_FIRST.md",
                 "SUBAGENTS.md",
+                "TEST_DRIVEN_UI.md",
             },
         )
 
@@ -343,6 +345,33 @@ class CommandsDocumentationTests(unittest.TestCase):
         )
         self.assertIn("Follow the approved execution mode when BATCH is active", mockup)
         self.assertIn("Preserve both validation gates", mockup)
+
+    def test_test_driven_ui_contract(self):
+        reference = "opt-ins/TEST_DRIVEN_UI.md"
+        self.assertIn(
+            f"| `TEST_DRIVEN_UI` | `{reference}` | "
+            "Protect UI decisions through test-first implementation. |",
+            FOUNDATION.read_text(),
+        )
+        opt_in = (FOUNDATION.parent / reference).read_text()
+        rules = " ".join(opt_in.split())
+        for rule in (
+            "explicitly requests TEST_DRIVEN_UI by name",
+            "The chatbot writes or updates the contract tests directly",
+            "before the corresponding UI implementation",
+            "Do not delegate initial contract test authoring",
+            "before launching dependent tasks",
+            "Do not invent invariants",
+            "read-only for the coding agent and any subagents",
+            "explicit human approval before modifying protected tests",
+            "Do not weaken or remove contract assertions",
+            "verify that the protected tests remain unchanged",
+            "alternative validation",
+            "Respect `!test manual`",
+        ):
+            with self.subTest(rule=rule):
+                self.assertIn(rule, rules)
+        self.assertNotRegex(opt_in, r"(?m)^## !")
 
     def test_user_profile_opt_in_requires_explicit_activation_and_edits(self):
         prompt = FOUNDATION.read_text()

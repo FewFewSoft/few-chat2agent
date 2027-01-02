@@ -34,6 +34,7 @@ These instructions do not define API roles or native skills.
 | `BATCH` | `opt-ins/BATCH.md` | Multi-task orchestration. |
 | `HTML_MOCKUP` | `opt-ins/HTML_MOCKUP.md` | Visual prototyping. |
 | `SPEC_FIRST` | `opt-ins/SPEC_FIRST.md` | Specification-first development. |
+| `TEST_DRIVEN_UI` | `opt-ins/TEST_DRIVEN_UI.md` | Protect UI decisions through test-first implementation. |
 | `SUBAGENTS` | `opt-ins/SUBAGENTS.md` | Selective task delegation. |
 | `USER_PROFILE` | `opt-ins/USER_PROFILE.md` | Personal collaboration preferences. |
 | `INLINE_NOTIFICATIONS` | `opt-ins/INLINE_NOTIFICATIONS.md` | Direct work notifications. |
